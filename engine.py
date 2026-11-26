@@ -611,6 +611,49 @@ CATALOG_NUMBER = re.compile(r"""
 """, re.I | re.X)
 DASHES = str.maketrans(dict.fromkeys("‐‑‒–—−", "-"))
 
+# Short engine names used in the supplied fleet. Require wording that names a
+# model so a manual number, part number or measured speed stays in the query.
+SHORT_ENGINE_NUMBER = r"(?:236[мm]\d+|536|(?:5234|40904|40905)\.\d{1,3})(?:-\d+)?"
+MODEL_CONTEXT = re.compile(r"\b(?:для|на|у|двигател[ьяе]|мотор[ае]?|модел[ьи])\s*$", re.I)
+MEASUREMENT_UNIT = re.compile(r"\s*(?:об(?:орот\w*|\s*/)|мин\b|к?па\b|бар\b|мм\b|°|кг\b|н[·⋅ ]?м\b)", re.I)
+
+
+def _scope_question(question, model):
+    """Strip references to the selected engine and decline a different engine."""
+    question = question.translate(DASHES)
+    selected = re.fullmatch(r"([a-zа-яё]+)[\s-]*(\d.*)", model.strip().casefold().translate(DASHES))
+    families = {"ямз", "змз", "умз", "камаз", "ммз"}
+    family = re.match(r"[a-zа-яё]+", model.casefold())
+    if family:
+        families.add(family[0])
+    aliases = {"yamz": "ямз", "ymz": "ямз", "zmz": "змз"}
+    brands = "|".join(map(re.escape, sorted(families | aliases.keys())))
+    mentions = re.compile(
+        rf"(?<![\w.-])(?:(?P<brand>{brands})[\s-]*(?P<full>\d+(?:[.-]\d+)*(?:[а-яёa-z]+\d*)?(?:[-.]\d+)*)"
+        rf"|(?P<short>{SHORT_ENGINE_NUMBER}))(?!\w|[.-]\w)", re.I)
+    parts = []
+    end = 0
+    for match in mentions.finditer(question):
+        before = question[end:match.start()]
+        if match["brand"]:
+            make = match["brand"].casefold()
+            make = aliases.get(make, make)
+            number = match["full"].casefold()
+        else:
+            in_list = end and re.fullmatch(r"\s*(?:,|/|и|или)\s*", before, re.I)
+            if not (MODEL_CONTEXT.search(before) or in_list) or MEASUREMENT_UNIT.match(question[match.end():]):
+                continue
+            make = selected[1] if selected else ""
+            number = match["short"].casefold()
+        if make == "ямз":
+            number = number.replace("m", "м")
+        if not selected or (make, number) != selected.groups():
+            return None
+        parts.append(before)
+        end = match.end()
+    parts.append(question[end:])
+    return " ".join(parts)
+
 
 def _catalog_numbers(text):
     return {re.sub(r"\s+", "", match).translate(DASHES).casefold() for match in CATALOG_NUMBER.findall(text)}
@@ -703,14 +746,9 @@ def answer(report, pages, question, history=None, calls=None):
         return {"text": DEFER, "sources": [], "mode": "abstain"}
     # Compare the complete designation, including a suffix such as М2, before
     # tokenizing a question. Models from different families can share vocabulary.
-    family = re.match(r"[a-zа-яё]+", model, re.I)
-    families = {"ямз", "змз", "умз", "камаз", "ммз"}
-    if family:
-        families.add(family[0].casefold())
-    model_pattern = r"(?<!\w)(?:" + "|".join(map(re.escape, sorted(families))) + r")[ –—-]*\d+(?:[.-]\d+)*(?:[а-яёa-z]+\d*)?(?!\w)"
-    if any(_key(m) != _key(model) for m in re.findall(model_pattern, question, re.I)):
+    question = _scope_question(question, model)
+    if question is None:
         return {"text": NO_ANSWER, "sources": [], "mode": "abstain"}
-    question = re.sub(model_pattern, " ", question, flags=re.I)
     # A manual designation followed by РЭ or РК identifies a document.
     part_query = re.sub(r"\b\d{3,6}\.\d{7}\s+(?:РЭ|РК)\b", " ", question, flags=re.I)
     catalog_numbers = _catalog_numbers(part_query)

@@ -17,6 +17,35 @@ class MockVerdict(unittest.TestCase):
                        "confidence": 0.83, "anomaly_score": 0.72}
         self.pages = engine.demo_pages()
 
+    def test_model_designations_in_mechanic_questions(self):
+        models = {
+            "ЯМЗ-236М2": (("ЯМЗ‑236М2", "YaMZ-236M2", "236М2"), (31, 276)),
+            "ЯМЗ-536": (("ЯМЗ 536", "ЯМЗ‑536", "536"), (173,)),
+            "ЗМЗ-5234.10": (("ЗМЗ—5234.10", "5234.10"), (20,)),
+            "ЗМЗ-40904.10": (("ZMZ-40904.10", "40904.10"), (44,)),
+            "ЗМЗ-40905.10": (("ЗМЗ−40905.10", "40905.10"), (44,)),
+        }
+        for active, (_, pages) in models.items():
+            report = dict(self.report, engine_model=active)
+            for requested, (names, _) in models.items():
+                for name in names:
+                    with self.subTest(active=active, name=name):
+                        question = "Через сколько после остановки можно регулировать клапаны на " + name + "?"
+                        answer = engine.answer(report, self.pages, question)
+                        if active == requested:
+                            self.assertEqual([(s["model"], s["pdf_page"]) for s in answer["sources"]],
+                                             [(active, p) for p in pages])
+                        else:
+                            self.assertEqual((answer["mode"], answer["sources"]), ("abstain", []))
+
+    def test_engine_series_remain_distinct_from_parts_manuals_and_measurements(self):
+        for names in ("536/40904.10", "ЯМЗ‑536 и 236М2", "536-10", "ЯМЗ-53.6", "40904.11"):
+            with self.subTest(names=names):
+                self.assertIsNone(engine._scope_question("Зазоры на " + names + "?", "ЯМЗ-536"))
+        for text in ("по 536.3902150 РЭ", "для 40904.1000400-21", "на 536 об/мин", "на 536 оборотах",
+                     "при давлении 536 кПа", "для 406.1004045-01"):
+            self.assertEqual(engine._scope_question(text, "ЯМЗ-236М2"), text)
+
     def test_model_and_status_are_separate(self):
         result = engine.analyze(self.report, self.pages)
         self.assertEqual(result["vehicle_id"], self.report["vehicle_id"])
