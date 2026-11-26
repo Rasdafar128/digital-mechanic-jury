@@ -122,10 +122,45 @@ def vehicle_history(db, owner, asset):
             continue
         t = json.loads(res["ticket"] or "{}")
         receipt = order_delivery.read_delivery(db, res["id"]) or {}
+        state = {"delivered": "зарегистрирована в ТОиР", "rejected": "ТОиР отклонила заявку",
+                 "pending": "ожидает сверки с ТОиР"}.get(receipt.get("status"))
+        state = state or {"confirmed": "подтверждена механиком", "draft": "черновик"}.get(t.get("status"))
         previous.append({"id": res["id"], "created_at": res["created"], "summary": json.loads(res["analysis"])["summary"],
-                         "ticket_status": t.get("status"), "receipt_id": receipt.get("receipt_id")})
+                         "session_id": r.get("session_id"), "ticket_id": t.get("id"),
+                         "ticket_created_at": t.get("created_at"), "ticket_status": t.get("status"),
+                         "ticket_state_label": state, "delivery_status": receipt.get("status"),
+                         "receipt_id": receipt.get("receipt_id")})
     sessions = next((v["sessions"] for v in neuro_api.fleet() if v["vehicle_id"] == asset), [])
     return {"asset_id": asset, "cases": previous, "sessions": sessions}
+
+
+def history_answer(history, question, current_session):
+    checks = sorted(history["sessions"], key=lambda s: s["checked_at"], reverse=True)
+    text = [f"История машины {history['asset_id']}." if history["asset_id"] else "История машины."]
+    asks_tickets = bool(re.search(r"заявк|квитанци", question, re.I))
+    asks_checks = bool(re.search(r"проверк|диагностик|динамик", question, re.I))
+    if asks_checks or not asks_tickets:
+        older = re.search(r"предыдущ|прошл|раньше", question, re.I)
+        selected = next((s for s in checks if s["session_id"] == current_session), None)
+        if older and selected:
+            checks = [s for s in checks if s["checked_at"] < selected["checked_at"]]
+        text.append(f"Проверки до {current_session}:" if older and selected else "Последние проверки:")
+        for s in checks[:5]:
+            status = {"normal": "норма", "anomaly": "отклонение", "check_failed": "сбой записи"}.get(s["status"], s["status"])
+            score = s.get("anomaly_score")
+            value = "индекс не рассчитан" if score is None else "индекс " + str(score).replace(".", ",")
+            title = s.get("anomaly_title") if s["status"] == "anomaly" else None
+            text.append(" · ".join(filter(None, (s["checked_at"][:10], s["session_id"], status, title, value))))
+        if not checks:
+            text.append("Проверок за этот период нет.")
+    if asks_tickets or not asks_checks:
+        tickets = sorted((t for t in history["cases"] if t["ticket_status"]),
+                         key=lambda t: t["ticket_created_at"] or t["created_at"], reverse=True)
+        text.append(f"Заявок в вашей истории по этой машине: {len(tickets)}.")
+        for t in tickets[:5]:
+            fields = (t["session_id"], t["ticket_id"], t["ticket_state_label"] or t["ticket_status"], t["receipt_id"])
+            text.append(" · ".join(str(field) for field in fields if isinstance(field, (str, int)) and field))
+    return {"text": "\n".join(text), "sources": [], "mode": "history"}
 
 
 def record_event(db, key, tool, outcome):
@@ -227,9 +262,7 @@ def api(method, path, payload, owner):
                         "sources": [], "mode": "draft", **result}
             def history_summary():
                 h = vehicle_history(db, owner, asset_id)
-                lines = [f"{v['session_id']} · {v['status']}" for v in h["sessions"]]
-                return {"text": "История диагностик по машине: " + (", ".join(lines) or "проверок в парке нет")
-                        + f". Разборов в вашей сессии: {len(h['cases'])}.", "sources": [], "mode": "history"}
+                return history_answer(h, question, report.get("session_id"))
             registry = {"manual": read_manual, "diagnose": fresh_diagnosis, "draft": make_draft, "history": history_summary}
             result = registry[tool]()
             if payload.get("language", "ru") != "ru":

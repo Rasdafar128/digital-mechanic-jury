@@ -23,6 +23,9 @@ class ToolRouting(unittest.TestCase):
             ("Пожалуйста, запусти диагностику", "history", "diagnose"),
             ("Сформируй заявку на дефектовку", "manual", "draft"),
             ("Можешь открыть предыдущие заявки?", "history", "history"),
+            ("Какие заявки уже были по машине?", "manual", "history"),
+            ("Были ли заявки?", "manual", "history"),
+            ("Покажи квитанции", "manual", "history"),
             ("Откуда это?", None, "manual"),
         )
         config = {"MODEL_BASE_URL": "http://test/v1", "MODEL_ID": "test", "MODEL_TOOL_ROUTING": "1"}

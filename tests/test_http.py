@@ -84,6 +84,38 @@ class Workflow(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=5) as pool:
             self.assertEqual(len(set(pool.map(make, range(5)))), 1)
 
+    def test_vehicle_history_tracks_receipts_and_checks_by_vehicle_and_owner(self):
+        def diagnose(vehicle, session):
+            status, case = self.call("POST", "/api/diagnose", {"vehicle_id": vehicle, "session_id": session})
+            self.assertEqual(status, 201)
+            return "/api/cases/" + case["id"]
+
+        def ask(path, question):
+            status, reply = self.call("POST", path + "/chat", {"question": question})
+            self.assertEqual((status, reply["tool"]), (200, "history"))
+            return reply["text"]
+
+        path = diagnose("O658MX98", "S-0063")
+        ticket = self.call("POST", path + "/draft", {})[1]["ticket"]["id"]
+        self.assertIn(ticket + " · черновик", ask(path, "Были ли заявки?"))
+        self.call("POST", path + "/confirm", {"ticket_id": ticket})
+        self.assertIn("подтверждена механиком", ask(path, "Покажи заявки"))
+        receipt = self.call("POST", path + "/deliver", {})[1]["delivery"]["receipt_id"]
+        earlier = diagnose("O658MX98", "S-0061")
+        saved = ask(earlier, "Покажи квитанции")
+        self.assertIn("S-0063 · " + ticket + " · зарегистрирована в ТОиР · " + receipt, saved)
+        past = ask(earlier, "Что было на прошлой проверке?")
+        self.assertIn("S-0060 · норма · индекс 0,36", past)
+        self.assertNotIn("S-0062", past)
+        self.assertNotIn("S-0063", past)
+        self.assertIn("сбой записи · индекс не рассчитан", ask(path, "Покажи динамику проверок"))
+        for vehicle, session in [("P456AT178", "S-0001"), ("O658MX98", "S-0063")]:
+            if vehicle == "O658MX98":
+                self.cookie = ""
+            empty = ask(diagnose(vehicle, session), "Покажи предыдущие заявки")
+            self.assertIn("по этой машине: 0", empty)
+            self.assertNotIn(receipt, empty)
+
     def test_norm_risk_and_source_follow_the_cited_manual(self):
         def dialogue(first):
             _, case = self.call("POST", "/api/diagnose", {"vehicle_id": "O658MX98", "session_id": "S-0063"})

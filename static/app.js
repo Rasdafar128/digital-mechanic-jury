@@ -83,7 +83,8 @@ async function fleetHistory(v){
     const data=await api(endpoint);
     if(host.isConnected){
       const tickets=list(data.cases).filter(row=>row.ticket_status);
-      host.innerHTML='<h3>Заявки этой сессии</h3>'+(tickets.length?'<ul class="bullets">'+tickets.map(t=>'<li>'+esc(shortDate(t.created_at))+' · '+esc(t.receipt_id||t.ticket_id||t.id)+' · '+esc(tagText[t.ticket_status]||t.ticket_status)+'</li>').join('')+'</ul>':'<p class="small">Заявок по машине ещё нет.</p>');
+      const items=tickets.map(t=>[shortDate(t.ticket_created_at||t.created_at),t.session_id,t.ticket_id,t.ticket_state_label||tagText[t.ticket_status],t.receipt_id].filter(Boolean).map(esc).join(' · '));
+      host.innerHTML='<h3>Заявки этой сессии</h3>'+(items.length?'<ul class="bullets">'+items.map(item=>'<li>'+item+'</li>').join('')+'</ul>':'<p class="small">Заявок по машине ещё нет.</p>');
     }
   }catch{if(host.isConnected)host.innerHTML='<p class="small">История заявок недоступна.</p>';}
 }

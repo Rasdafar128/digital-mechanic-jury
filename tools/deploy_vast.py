@@ -266,12 +266,13 @@ def activate_host(base, release, user, private_stage):
     switch_current(base, release)
     try:
         systemctl("restart", HOST_UNIT)
-        for _ in range(60):
+        # Two official mocks and the web app start in sequence under the service CPU quota.
+        for _ in range(120):
             if host_healthy() and prop("ActiveState") == "active":
                 check_host_port()
                 systemctl("enable", HOST_UNIT)
                 return
-            time.sleep(.25)
+            time.sleep(.5)
         raise RuntimeError("Новая версия не прошла проверку готовности.")
     except BaseException:
         if previous:

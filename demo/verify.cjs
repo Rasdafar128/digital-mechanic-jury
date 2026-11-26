@@ -57,10 +57,25 @@ async function verify(browser, viewport) {
     await page.locator('#prepare-ticket').click();
     await page.locator('#confirm-ticket').click();
     await page.locator('.delivery').filter({hasText:/TKT-\d+/}).waitFor();
+    const receipt = (await page.locator('.delivery').innerText()).match(/TKT-\d+/)[0];
     assert.match(await page.locator('.ticket-fields').innerText(),/O658MX98/);
     await fits();
+    await nav('chat');
+    await page.locator('#question').fill('Какие заявки уже были по машине?');
+    await page.locator('#chat-form button[type=submit]').click();
+    await page.locator('.message.assistant').filter({hasText:receipt}).waitFor();
     await nav('fleet');
+    for (const [category, count] of [['normal','25'], ['attention','15'], ['quarantine','10']]) {
+      assert.equal(await page.locator('[data-fleet-filter='+category+'] strong').textContent(), count);
+    }
+    await page.locator('[data-fleet-history=O658MX98]').click();
+    await page.locator('#history-orders').filter({hasText:receipt}).waitFor();
+    assert.match(await page.locator('#history-orders').innerText(),/S-0063.*DM-.*зарегистрирована в ТОиР/);
+    assert.deepEqual(await page.locator('.bar-col b').allTextContents(),['0,36','0,63','—','0,77']);
+    await page.locator('#detail-dialog [data-close]').click();
     await page.locator('[data-fleet-filter=quarantine]').click();
+    assert.equal(await page.locator('[data-fleet-history]').count(),10);
+    assert.equal(await page.locator('[data-fleet-history]').first().getAttribute('data-fleet-history'),'A001MC178');
     await page.locator('[data-fleet-history]').first().click();
     await page.locator('#detail-dialog figure').waitFor();
     assert((await page.locator('.bar-col').count()) >= 3);

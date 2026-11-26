@@ -72,6 +72,8 @@ class DeliveryRecovery(unittest.TestCase):
             if truncate:
                 self.assertIn("O658MX98", delivery["message"])
                 self.assertIn("S-0063", delivery["message"])
+                history = endpoint("GET", path + "/history")[1]["cases"][0]
+                self.assertEqual((history["ticket_state_label"], history["receipt_id"]), ("ожидает сверки с ТОиР", None))
             self.assertEqual(endpoint("GET", path)[1]["delivery"], delivery)
             self.assertEqual(endpoint("POST", path + "/deliver")[1]["delivery"], delivery)
             self.assertEqual([(p, b["session_id"]) for p, b in requests], [("/tickets", "S-0063")])
