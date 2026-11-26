@@ -84,6 +84,62 @@ class MockVerdict(unittest.TestCase):
             self.assertEqual(answer["text"], engine.REPEAT)
             self.assertFalse(answer["sources"])
 
+    def test_valve_adjustment_conditions_keep_the_document_and_operation_together(self):
+        cases = {
+            "ЯМЗ-536": [("ymz536-re", 173, "не раньше чем через один час")],
+            "ЯМЗ-236М2": [("ymz236-re", 31, "«менее чем через 15 минут»"),
+                          ("ymz236-rk", 276, "не ранее чем через 15 минут")],
+            "ЗМЗ-5234.10": [("zmz5234-rk", 20, "15–20 °C")],
+            "ЗМЗ-40904.10": [("zmz409-rk", 44, "гидротолкатели")],
+            "ЗМЗ-40905.10": [("zmz409-rk", 44, "гидротолкатели")],
+        }
+        for model, expected in cases.items():
+            report = dict(self.report, engine_model=model, anomaly_type="F02")
+            history = []
+            for question in ("Через сколько после остановки можно регулировать клапаны?",
+                             "На холодную или на горячую проверять зазоры клапанов?",
+                             "А на прогретом?", "А сколько ждать?", "Через сколько минут после остановки двигателя?"):
+                with self.subTest(model=model, question=question):
+                    reply = engine.answer(report, self.pages, question, history)
+                    self.assertEqual([(p["doc_id"], p["pdf_page"]) for p in reply["sources"]],
+                                     [(doc, page) for doc, page, _ in expected])
+                    paragraphs = reply["text"].split("\n\n")
+                    self.assertEqual(len(paragraphs), len(expected))
+                    for i, (_, _, value) in enumerate(expected):
+                        self.assertIn(value, paragraphs[i])
+                        self.assertTrue(paragraphs[i].endswith(f"[{i+1}]"))
+                    if model == "ЯМЗ-236М2":
+                        self.assertIn("при обслуживании", paragraphs[0])
+                        self.assertIn("приёмо-сдаточных испытаниях", paragraphs[1])
+                    history.append({"question": question, **reply})
+            citation = engine.answer(report, self.pages, "Откуда это?", history)
+            self.assertEqual(citation["sources"], reply["sources"])
+
+    def test_temperature_followup_requires_a_valve_context(self):
+        cold = "При какой температуре проверяют зазоры клапанов?"
+        report = self.report
+        q = "Какая температура открытия клапана термостата?"
+        thermostat = engine.answer(report, self.pages, q)
+        self.assertEqual([p["pdf_page"] for p in thermostat["sources"]], [123])
+        history = [{"question": q, **thermostat}]
+        ambiguous = engine.answer(report, self.pages, "А на горячую?", history)
+        self.assertEqual((ambiguous["text"], ambiguous["sources"]), (engine.CLARIFY_CONDITIONS, []))
+        history.append({"question": "А на горячую?", **ambiguous})
+        for component in ("Клапаны", "Для регулировки клапанов"):
+            clarified = engine.answer(report, self.pages, component, history)
+            self.assertEqual(clarified, engine.answer(report, self.pages, cold))
+        for question in ("Какая температура двигателя?", "А на прогретом?"):
+            self.assertEqual(engine.answer(report, self.pages, question)["sources"], [])
+        for question in (cold[:-1] + " у ЯМЗ-650?", "На горячем двигателе можно регулировать клапан компрессора?",
+                         "Какая температура выпускного клапана?", "Через сколько после остановки остывают клапаны?"):
+            self.assertEqual(engine.answer(report, self.pages, question)["sources"], [])
+        failed = engine.answer(dict(report, status="check_failed"), self.pages, cold)
+        self.assertEqual((failed["text"], failed["sources"]), (engine.REPEAT, []))
+        size = engine.answer(report, self.pages, "Какой зазор клапанов на холодном двигателе?")
+        self.assertIn("0,30–0,40 мм", size["text"])
+        explicit = engine.answer(report, self.pages, "А на горячую?", [{"question": "Какой зазор?", **size}])
+        self.assertIn("один час", explicit["text"])
+
     def test_normal_is_a_distinct_instruction(self):
         self.report["status"] = "normal"
         a = engine.analyze(self.report, self.pages)

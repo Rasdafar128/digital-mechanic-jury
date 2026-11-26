@@ -37,6 +37,7 @@ TOPICS = {
   "N01": "момент затяжки крышек коренных подшипников вертикальные горизонтальные болты крепления",
   "N02": "момент затяжки шатунных болтов гаек крышек шатунов крепления доворот",
   "N03": "аварийное давление масла лампа лампы лампочка контрольная индикатор сигнализатор загорается срабатывает порог срабатывания датчика",
+  "N04": "клапанный зазор регулировка проверка холодный горячий двигатель температура после остановки",
 }
 
 
@@ -147,6 +148,9 @@ def search(model, fault_code=None, question='', limit=4):
             continue
         code = p['fault_code']
         if fault_code and code != fault_code: continue
+        if code == 'N04' and not fault_code:
+            # The conditions for measuring clearance cannot answer a request for its size.
+            continue
         if code == 'N03' and not fault_code:
             if not {'давле', 'масла'} <= query or not query.intersection({'лампа', 'лампы', 'лампо', 'сигна', 'индик', 'авари'}):
                 continue

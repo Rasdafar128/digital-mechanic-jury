@@ -627,10 +627,64 @@ def _qualified_pages(pages, numbers):
     return result
 
 
+CONDITION_TERMS = _tokens(
+    "клапаны клапанные зазоры тепловые впускные выпускные двигатель мотор двигателе моторе на каком "
+    "холодном горячем прогретом остыл остыть остывания остынет температура градусы время времени "
+    "после перед через остановки заглушить сразу ждать выждать подождать минут часов час "
+    "сколько когда долго надо дать остывать регулировать регулировке отрегулировать проверке "
+    "мерить измерять замерять выставлять прогревать остудить остужать поездки ожидания"
+)
+CLARIFY_CONDITIONS = "Уточните узел и операцию, для которых нужна температура двигателя или время после остановки."
+
+
+def _valve_conditions(report, model, question, history):
+    # Distinguish operating conditions from the clearance itself, service
+    # intervals, and the opening temperature of a thermostat or another valve.
+    terms = _tokens(question)
+    timing = re.search(r"\b(?:через сколько (?:минут|часов)|после поездки)\b", question, re.I)
+    if not timing and not terms.intersection({"холод", "горяч", "прогр", "остыв", "остыт", "остын", "остыл",
+                                              "темпе", "граду", "остан", "заглу", "остуд", "остуж",
+                                              "ждать", "подож", "выжда", "ожида"}):
+        return None
+    if terms - CONDITION_TERMS - QUESTION_FILLER or _intent(question) in {"risk", "cause"}:
+        return None
+    if re.search(r"\b(?:како\w*|какие)\s+(?:(?:долж\w*\s+быть|допустим\w*|теплов\w*)\s+)*зазор"
+                 r"|сколько\s+миллиметр|порядок|порядке|последовательн|периодич|как часто",
+                 question, re.I):
+        return None
+    if "клапа" in terms and not ({"горяч", "холод"} <= terms or
+                                 re.search(r"\b(?:зазор|регулир|отрегулир|провер|измер|замер|мерить|выстав)", question, re.I)):
+        # A valve's operating temperature is a different physical quantity.
+        return None
+    if "клапа" not in terms:
+        prior = _last_citations(history, model)
+        if prior is None:
+            applicable = (report.get("anomaly_type") == "F01" and _mock_status(report) == "anomaly"
+                          and bool(terms & {"зазор", "регул"}))
+        else:
+            applicable = bool(prior) and all(p.get("fault_code") in {"F01", "N04"} or
+                                             re.search(r"клапанн\w* (?:стук|зазор|механизм)|стук в клапанном", p["title"], re.I)
+                                             for p in prior)
+        if not applicable:
+            return {"text": CLARIFY_CONDITIONS, "sources": [], "mode": "abstain"}
+    # Keep both separately attributed ЯМЗ-236М2 passages. Maintenance adjustment
+    # and post-repair acceptance testing have different timing instructions.
+    pages = _corpus_pages(model, fault_code="N04")
+    if not pages:
+        return None
+    lines = [f"{fact['text']} [{i}]" for i, page in enumerate(pages, 1) for fact in page["facts"]]
+    return {"text": "\n\n".join(lines), "sources": pages, "mode": "retrieval"}
+
+
 def answer(report, pages, question, history=None, calls=None):
     question = normalized_question(_string(question, 2000))
     if not question:
         raise ValueError("Введите вопрос механику.")
+    if (isinstance(history, list) and history and isinstance(history[-1], dict)
+            and history[-1].get("text") == CLARIFY_CONDITIONS
+            and re.fullmatch(r"(?:(?:для|у)\s+)?(?:клапаны|клапанов|(?:регулировк\w*|проверк\w*|зазор\w*)"
+                             r"\s+(?:зазор\w*\s+)?клапанов)[?.!\s]*", question, re.I)):
+        question = "При какой температуре проверяют зазоры клапанов?"
     if isinstance(history, list) and history and isinstance(history[-1], dict) and history[-1].get("text") == CLARIFY_GAP:
         component = question.casefold().strip(" .!?")
         if re.fullmatch(r"(?:(?:у|на|в)\s+)?(?:клапан(?:ы|ов|ах|а)?|клапанн(?:ый механизм|ом механизме))", component):
@@ -655,6 +709,10 @@ def answer(report, pages, question, history=None, calls=None):
     # A manual designation followed by РЭ or РК identifies a document.
     part_query = re.sub(r"\b\d{3,6}\.\d{7}\s+(?:РЭ|РК)\b", " ", question, flags=re.I)
     catalog_numbers = _catalog_numbers(part_query)
+    if _mock_status(report) and not catalog_numbers:
+        conditions = _valve_conditions(report, model, question, history)
+        if conditions is not None:
+            return conditions
     if catalog_numbers:
         question = re.sub(r"\b(?:артикул\w*|по каталогу|каталожн\w* номер\w*|под номером|с номером)\s*[:№]?\s*(?=\d)",
                           "", question, flags=re.I)
