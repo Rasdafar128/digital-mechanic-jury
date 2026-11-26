@@ -6,6 +6,11 @@ const categories = {
   quarantine:{label:'Карантин',chip:'quarantine'}
 };
 const priority={quarantine:0,attention:1,normal:2};
+const plateLetters = {А:'A', В:'B', Е:'E', К:'K', М:'M', Н:'H', О:'O', Р:'P', С:'C', Т:'T', У:'Y', Х:'X'};
+function identifierKey(value){
+  return String(value ?? '').toUpperCase().replace(/[\s‐‑‒–—−-]/gu,'')
+    .replace(/[АВЕКМНОРСТУХ]/gu, letter=>plateLetters[letter]);
+}
 function stateOf(session){
   if(session?.status==='normal')return 'normal';
   if(session?.status==='anomaly' && typeof session.anomaly_score==='number' && session.anomaly_score>=.85)return 'quarantine';
@@ -18,7 +23,14 @@ function Fleet({vehicles,openVehicle,showHistory}){
     return {vehicle,latest,category:stateOf(latest)};
   }).sort((a,b)=>priority[a.category]-priority[b.category]||(b.latest?.anomaly_score??-1)-(a.latest?.anomaly_score??-1)||a.vehicle.vehicle_id.localeCompare(b.vehicle.vehicle_id));
   const counts=Object.fromEntries(Object.keys(categories).map(key=>[key,rows.filter(r=>r.category===key).length]));
-  const visible=rows.filter(r=>(filter==='all'||r.category===filter)&&[r.vehicle.vehicle_id,r.vehicle.garage_no,r.vehicle.engine_model,r.vehicle.model,r.vehicle.make].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+  const textQuery=query.trim().toLowerCase();
+  const idQuery=identifierKey(query);
+  const visible=rows.filter(({vehicle,category})=>{
+    if(filter!=='all' && category!==filter)return false;
+    const {vehicle_id,garage_no,engine_model,model,make}=vehicle;
+    return [vehicle_id,garage_no,engine_model,model,make].join(' ').toLowerCase().includes(textQuery)
+      || Boolean(idQuery && [vehicle_id,garage_no].some(value=>identifierKey(value).includes(idQuery)));
+  });
   return <>
     <div className="fleet-counters">{Object.entries(categories).map(([key,category])=>
       <button key={key} data-fleet-filter={key} className={'counter '+key} aria-pressed={filter===key} onClick={()=>setFilter(filter===key?'all':key)}>

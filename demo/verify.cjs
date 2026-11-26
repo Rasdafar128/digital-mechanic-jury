@@ -133,6 +133,41 @@ async function verifyHistoryTicket(page, receipt) {
   }
 }
 
+async function verifyFleetSearch(page) {
+  const search=page.getByRole('searchbox',{name:'Поиск по парку'});
+  const ids=()=>page.locator('[data-fleet-history]').evaluateAll(nodes=>nodes.map(node=>node.dataset.fleetHistory));
+  const fixture=JSON.parse(await readFile(path.join(__dirname,'..','fixtures','vehicles.json'),'utf8'));
+  for(const {vehicle_id} of fixture.vehicles){
+    const registration=vehicle_id.replace(/[A-Z]/g,letter=>'АВЕКМНОРСТУХ'['ABEKMHOPCTYX'.indexOf(letter)])
+      .replace(/^(.)(\d{3})(..)(\d+)$/,'$1 $2 $3 $4');
+    await search.fill(registration);
+    assert.deepEqual(await ids(),[vehicle_id],registration);
+  }
+  for(const query of ['о658мх98','O 658 МХ 98','658‑МХ','г117','Г – 117']){
+    await search.fill(query);
+    assert.deepEqual(await ids(),['O658MX98'],query);
+  }
+  const historyRead = page.waitForRequest(req=>new URL(req.url()).pathname==='/api/fleet/O658MX98/history');
+  await page.getByRole('button',{name:'История',exact:true}).click();
+  assert.equal((await historyRead).method(),'GET');
+  await page.locator('#detail-dialog [data-close]').click();
+  for (const query of ['О658МХ99','0 658 МХ 98','%%%']){
+    await search.fill(query);
+    assert.deepEqual(await ids(),[],query);
+  }
+  await search.fill('ямз-536');
+  assert.equal((await ids()).length,12);
+  await page.locator('[data-fleet-filter=quarantine]').click();
+  await search.fill('О658МХ98');
+  assert.deepEqual(await ids(),[]);
+  await search.fill('А 001 МС 178');
+  assert.deepEqual(await ids(),['A001MC178']);
+  await search.fill('');
+  assert.equal((await ids()).length,10);
+  await page.locator('[data-fleet-filter=all]').click();
+  assert.equal((await ids()).length,50);
+}
+
 async function verify(browser, viewport) {
   const context = await browser.newContext({viewport, locale:'ru-RU'});
   const page = await context.newPage();
@@ -180,7 +215,9 @@ async function verify(browser, viewport) {
     await page.locator('#detail-dialog[open]').waitFor();
     const pdf = await page.locator('#detail-content a').getAttribute('href');
     assert.match(pdf,/^\/manuals\/.+#page=\d+$/);
-    assert.equal((await context.request.head(base + pdf.split('#')[0])).status(),200);
+    const manual = await context.request.get(base + pdf.split('#')[0],{headers:{Range:'bytes=0-4'}});
+    assert.ok([200,206].includes(manual.status()));
+    assert.equal((await manual.body()).subarray(0,5).toString('ascii'),'%PDF-');
     await page.locator('#detail-dialog [data-close]').click();
     await page.getByRole('button',{name:'Можно ли своим ходом перегнать машину на базу?'}).click();
     await page.waitForFunction(()=>document.querySelectorAll('.message.assistant').length===2);
@@ -223,6 +260,7 @@ async function verify(browser, viewport) {
     assert.match(await comparison.innerText(), /S-0063[\s\S]*S-0062 · сбой записи/);
     await fits();
     await nav('fleet');
+    await verifyFleetSearch(page);
     for (const [category, count] of [['normal','25'], ['attention','15'], ['quarantine','10']]) {
       assert.equal(await page.locator('[data-fleet-filter='+category+'] strong').textContent(), count);
     }
@@ -238,6 +276,17 @@ async function verify(browser, viewport) {
     await page.locator('#detail-dialog figure').waitFor();
     assert((await page.locator('.bar-col').count()) >= 3);
     await verifyHistoryTicket(page,receipt);
+    await nav('fleet');
+    await page.getByRole('searchbox',{name:'Поиск по парку'}).fill('о 658 мх 98');
+    await page.locator('[data-fleet-open]').click();
+    assert.equal(await page.locator('#vehicle-select').inputValue(),'O658MX98');
+    assert.equal(await page.locator('#inspection-select').inputValue(),'S-0063');
+    const [diagnosis]=await Promise.all([
+      page.waitForResponse(r=>new URL(r.url()).pathname==='/api/diagnose'),
+      page.locator('#run-diagnosis').click()
+    ]);
+    assert.deepEqual(diagnosis.request().postDataJSON(),{vehicle_id:'O658MX98',session_id:'S-0063'});
+    assert.equal((await diagnosis.json()).report.anomaly_type,'F01');
     await page.getByRole('link',{name:'Смотреть демо'}).click();
     await fits();
     for (const [label,file,filename] of [
