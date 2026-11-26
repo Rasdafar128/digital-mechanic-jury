@@ -1,12 +1,23 @@
 """Verify a deployed NeuroDVS stand from a clean HTTP session using the organizer's fixtures."""
 import argparse
+import hashlib
+from http.client import HTTPException
 from http.cookiejar import CookieJar
 import json
+from pathlib import Path
 import re
 import sys
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.request import build_opener, HTTPCookieProcessor, Request
+from urllib.request import build_opener, HTTPCookieProcessor, Request, urlopen
+
+
+ROOT = Path(__file__).resolve().parents[1]
+# Organizer's yamz-536_re_2016.pdf, physical page 173, from 007_хакатон_ИИ.zip.
+VALVE_MANUAL_SIZE = 6_708_993
+VALVE_MANUAL_SHA256 = "402bc070b9f63d9aab3058e44e8418fcfaf5b9198f7a22a4cc93d9bbef94a7c3"
+JURY_FILES = ("demo/pitch.mp4", "demo/demo.mp4", "demo/pitch.ru.vtt",
+              "economics/request-cost.xlsx", "economics/unit-economics.xlsx")
 
 
 class CheckFailed(Exception):
@@ -37,7 +48,52 @@ class Stand:
             return json.load(res)
 
 
-def run(stand, register=False):
+def verify_download(base, path, size, expected_digest):
+    # Jury downloads must work in a new browser, independent of the chat cookie.
+    digest = hashlib.sha256()
+    received = 0
+    try:
+        with urlopen(Request(base + path, headers={"Accept-Encoding": "identity"}), timeout=20) as res:
+            require(res.status == 200, f"{path} вернул HTTP {res.status}.")
+            while chunk := res.read(min(256 * 1024, size - received + 1)):
+                received += len(chunk)
+                require(received <= size, f"{path} превышает размер файла выпуска.")
+                digest.update(chunk)
+    except (OSError, HTTPException) as exc:
+        if isinstance(exc, HTTPError):
+            exc.close()
+        raise CheckFailed(f"Не удалось скачать {path}. {exc}") from exc
+    require(received == size, f"{path} скачан не полностью ({received} из {size} байт).")
+    require(digest.hexdigest() == expected_digest, f"Содержимое {path} отличается от файла выпуска.")
+
+
+def verify_jury_materials(stand, answer):
+    norm = re.compile(r"\bвпуск[а-яё]*\b(?:(?!выпуск)[^\d.\n]){0,90}0[,.]30\s*[–—-]\s*0[,.]40\s*мм", re.I)
+    paragraphs = [line for line in answer["text"].splitlines() if norm.search(line)]
+    require(paragraphs, "В ответе отсутствует норматив для впускных клапанов со страницы 173.")
+    citations = set(re.findall(r"\[(\d+)\]", "\n".join(paragraphs)))
+    expected_url = "/manuals/ymz536-re.pdf#page=173"
+    require(any(str(i) in citations and page.get("model") == "ЯМЗ-536" and page.get("doc_id") == "ymz536-re"
+                and page.get("pdf_page") == 173 and page.get("url") == expected_url
+                for i, page in enumerate(answer["sources"], 1)),
+            "У норматива впускных клапанов должна быть ссылка на физический лист 173 оригинального руководства ЯМЗ-536 на стенде.")
+    verify_download(stand.base, expected_url.split("#", 1)[0], VALVE_MANUAL_SIZE, VALVE_MANUAL_SHA256)
+    for name in JURY_FILES:
+        local = (ROOT / name).read_bytes()
+        verify_download(stand.base, "/" + name, len(local), hashlib.sha256(local).hexdigest())
+    calls = answer.get("model_calls") or []
+    evidence = next((c for c in reversed(calls) if c.get("stage") == "evidence"), {})
+    usage = (evidence.get("prompt_tokens"), evidence.get("completion_tokens"))
+    require(not evidence.get("endpoint_unavailable") and all(type(n) is int and n > 0 for n in usage),
+            "Вызов модели для выбора выдержки не подтверждён токенами.")
+    require(answer.get("mode") == "model" and answer.get("tool") == "manual",
+            "Модель ответила, но выбор выдержки для контрольного вопроса не подтверждён.")
+    print("Без авторизации скачаны оригинальный PDF, оба ролика, субтитры и оба XLSX. "
+          "Совпали SHA-256 всех шести файлов. "
+          f"Модель выбрала выдержку ({evidence['prompt_tokens']} входных и {evidence['completion_tokens']} выходных токенов).")
+
+
+def run(stand, register=False, jury=False):
     require(stand.api("/api/health").get("status") == "ok", "Сервис не готов.")
     require(b"<html" in stand.get_bytes("/", 4096).lower(), "Главная страница недоступна.")
     require(stand.get_bytes("/demo/demo.mp4", 12)[4:8] == b"ftyp", "Конкурсный ролик недоступен.")
@@ -51,12 +107,14 @@ def run(stand, register=False):
     path = "/api/cases/" + case["id"]
     answer = stand.api(path + "/chat", {"question": "Какой зазор на впуске?"})
     require(any(s.get("pdf_page") == 173 for s in answer["sources"]), "В ответе нет ожидаемого листа PDF 173.")
+    if jury:
+        verify_jury_materials(stand, answer)
     drive = stand.api(path + "/chat", {"question": "Можно ли своим ходом перегнать машину на базу?"})
     require(drive["mode"] == "abstain", "Неожиданный ответ о допустимости перегона.")
     bad = stand.api("/api/diagnose", {"vehicle_id": "P456AT178", "session_id": "S-0003"})
     require(bad["report"]["status"] == "check_failed" and not bad["analysis"]["causes"],
             "Некорректно обработана плохая запись.")
-    print("Готовы главная страница, видео, XLSX и 50 машин. Проверены F01, лист PDF 173 и плохая запись.")
+    print("Открыты главная страница и парк из 50 машин. Для F01 в ответе указан лист 173. Проверен сбой записи.")
     if register:
         ticket = stand.api(path + "/draft", {})["ticket"]
         stand.api(path + "/confirm", {"ticket_id": ticket["id"]})
@@ -71,11 +129,12 @@ def run(stand, register=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("url")
+    parser.add_argument("--jury", action="store_true", help="Сверить файлы выпуска, страницу руководства и ответ API модели")
     parser.add_argument("--register-test-ticket", action="store_true",
                         help="Создать одну подтверждённую заявку в учебном Mock ТОиР")
     args = parser.parse_args()
     try:
-        run(Stand(args.url), args.register_test_ticket)
+        run(Stand(args.url), args.register_test_ticket, args.jury)
     except (CheckFailed, HTTPError, URLError, TimeoutError, OSError, KeyError, ValueError) as exc:
         sys.exit(f"Внешняя проверка не пройдена: {exc}")
     print("Проверенный адрес:", args.url)
