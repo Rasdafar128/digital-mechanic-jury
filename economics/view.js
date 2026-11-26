@@ -57,6 +57,11 @@
   }
   find("form").addEventListener("submit", event => event.preventDefault());
   find("form").addEventListener("input", refresh);
+  find("use-observed").addEventListener("click", () => {
+    find("tokens").value = find("observed-tokens").value;
+    refresh();
+    find("tokens").focus();
+  });
   find("api-example").addEventListener("click", () => {
     find("gpuHours").value=0;
     find("gpuRate").value=0;

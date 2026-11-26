@@ -88,13 +88,13 @@ class TestMechanic(unittest.TestCase):
             for content, mode in [("[1]", "model"), ("[]", "abstain"), ('["инструкция"]', "retrieval"), ("[999]", "retrieval")]:
                 reply = {"choices": [{"message": {"content": content}}]}
                 response = io.BytesIO(json.dumps(reply).encode())
-                with self.subTest(content=content), patch("engine.request.urlopen", return_value=response):
+                with self.subTest(content=content), patch("model_client.urlopen", return_value=response):
                     result = engine.answer(self.report, self.pages, question)
                     self.assertEqual(result["mode"], mode)
                     self.assertNotIn("инструкция", result["text"])
                     if mode != "abstain":
                         self.assertEqual(result["sources"][0]["page"], 172)
-            with patch("engine.request.urlopen", side_effect=TimeoutError):
+            with patch("model_client.urlopen", side_effect=TimeoutError):
                 self.assertEqual(engine.answer(self.report, self.pages, question)["mode"], "retrieval")
 
     def test_short_model_queries_keep_the_component_and_section(self):
@@ -110,7 +110,7 @@ class TestMechanic(unittest.TestCase):
         with patch.dict(os.environ, config):
             for session, question, topic, section, physical_page in cases:
                 response = io.BytesIO(b'{"choices":[{"message":{"content":"[1]"}}]}')
-                with self.subTest(question=question, session=session), patch("engine.request.urlopen", return_value=response) as call:
+                with self.subTest(question=question, session=session), patch("model_client.urlopen", return_value=response) as call:
                     answer = engine.answer(reports[session], self.pages, question)
                     data = json.loads(call.call_args.args[0].data)
                     evidence = json.loads(data["messages"][1]["content"])

@@ -33,6 +33,7 @@ WEB_ASSETS = {"/": "static/index.html", "/index.html": "static/index.html",
                           "/economics/index.html": "economics/index.html",
                           "/economics/unit-economics.xlsx": "economics/unit-economics.xlsx",
                           "/economics/request-cost.xlsx": "economics/request-cost.xlsx",
+                          "/economics/chat-usage.json": "economics/chat-usage.json",
                           "/demo/pitch.ru.vtt": "demo/pitch.ru.vtt",
                           "/demo/pitch.mp4": "demo/pitch.mp4", "/demo/": "demo/index.html", "/demo/demo.mp4": "demo/demo.mp4"}
 
@@ -244,11 +245,12 @@ def api(method, path, payload, owner):
                 raise RequestError(429, "Достигнут лимит вопросов для этого разбора.")
             report = json.loads(row["report"])
             pages = json.loads(row["pages"])
-            tool = agent_tools.choose(question)
+            model_calls = []
+            tool = agent_tools.choose(question, calls=model_calls)
             if tool == "diagnose" and not (report.get("vehicle_id") and report.get("session_id")):
                 tool = "manual"
             def read_manual():
-                return engine.answer(report, pages, question.strip(), history=[
+                return engine.answer(report, pages, question.strip(), calls=model_calls, history=[
                     entry for turn in history[-8:] for entry in (
                         {"role": "user", "content": turn["question"]},
                         {"role": "assistant", "text": turn["text"], "sources": turn["sources"]})])
@@ -268,6 +270,7 @@ def api(method, path, payload, owner):
             if payload.get("language", "ru") != "ru":
                 result = engine.localize_answer(result, payload["language"])
             result["tool"] = tool
+            result["model_calls"] = model_calls
             record_event(db, key, "chat." + tool, result["mode"])
             with db:
                 db.execute("INSERT INTO turns(case_id, question, answer) VALUES(?,?,?)",

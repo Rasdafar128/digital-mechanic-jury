@@ -3,7 +3,7 @@ import json
 import os
 import re
 from dataclasses import dataclass
-from urllib.request import Request, urlopen
+import model_client
 
 
 @dataclass(frozen=True)
@@ -38,7 +38,7 @@ TOOLS = (
 )
 
 
-def choose(question):
+def choose(question, calls=None):
     query = question.casefold().replace("ё", "е").strip()
     query = re.sub(r"^(?:(?:пожалуйста|а|теперь|тогда|давай|можешь|можете|хочу)\b[\s,]+)+", "", query)
     requested = [tool.name for tool in TOOLS if tool.requested(query)]
@@ -48,16 +48,11 @@ def choose(question):
         allowed = {t.name: t.purpose for t in TOOLS if t.name != "draft" or "draft" in requested}
         messages = [{"role": "system", "content": "Выбери один инструмент для запроса механика. Ответ только имя. "
                       + json.dumps(allowed, ensure_ascii=False)}, {"role": "user", "content": question}]
-        headers = {"Content-Type": "application/json"}
-        if os.getenv("MODEL_API_KEY"):
-            headers["Authorization"] = "Bearer " + os.environ["MODEL_API_KEY"]
         try:
-            request = Request(base.rstrip("/") + "/chat/completions",
-                              data=json.dumps({"model": model, "messages": messages, "temperature": 0,
-                                               "max_tokens": 12}).encode(), headers=headers)
-            with urlopen(request, timeout=5) as response:
-                content = json.loads(response.read(32000))["choices"][0]["message"]["content"]
-                selected = content.strip() if isinstance(content, str) else None
+            payload = {"model": model, "messages": messages, "temperature": 0, "max_tokens": 12}
+            response = model_client.complete(base, payload, stage="routing", timeout=5, calls=calls)
+            content = response["choices"][0]["message"]["content"]
+            selected = content.strip() if isinstance(content, str) else None
             # The model sees the same tool descriptions for technical questions,
             # but an unrelated prediction cannot open history or rerun an ML check.
             if selected in requested or (selected == "manual" and not requested):

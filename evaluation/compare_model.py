@@ -58,9 +58,9 @@ def observe(report, case, pages, remote):
     route = "not_called" if remote else "cpu"
     actual_selector = engine._select_with_model
 
-    def selector(question, options, context=None):
+    def selector(question, options, context=None, calls=None):
         nonlocal route
-        result = actual_selector(question, options, context)
+        result = actual_selector(question, options, context, calls)
         if result is None:
             route = "local_fallback"  # timeout, invalid output, or endpoint error
         else:
@@ -131,7 +131,7 @@ def self_test():
         return io.BytesIO(json.dumps(response).encode())
 
     with patch.dict(os.environ, {"MODEL_ID": "mock-selector", "MODEL_BASE_URL": "http://example.invalid/v1"}):
-        with patch("engine.request.urlopen", side_effect=fake_open):
+        with patch("model_client.urlopen", side_effect=fake_open):
             result = compare(1)
     routes = result["summary"]["endpoint"]["routes"]
     if not {"model_selected", "model_abstained", "local_fallback", "not_called"} <= set(routes):

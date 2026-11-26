@@ -1,0 +1,334 @@
+{
+  "measured_at_utc": "2026-11-26T13:30:57+00:00",
+  "method": "Последовательные HTTP-запросы к чату. В каждом повторе новая сессия. Время включает сеть от клиента, обработку на HostVDS и обращения к модели на Vast. Создание разбора и время работы механика исключены. Черновики не передавались в ТОиР.",
+  "summary": {
+    "requests": 18,
+    "model_calls": 24,
+    "stages": {
+      "routing": 18,
+      "evidence": 6
+    },
+    "prompt_tokens": 3207,
+    "completion_tokens": 75,
+    "tokens_per_request": 182.33,
+    "median_ms": 362.5,
+    "p95_ms": 542
+  },
+  "observations": [
+    {
+      "run": 1,
+      "session": "S-0063",
+      "question": "Какой зазор на впуске?",
+      "mode": "model",
+      "cited_pdf_pages": [
+        173
+      ],
+      "elapsed_ms": 498,
+      "model_calls": [
+        {
+          "stage": "routing",
+          "prompt_tokens": 112,
+          "completion_tokens": 2
+        },
+        {
+          "stage": "evidence",
+          "prompt_tokens": 140,
+          "completion_tokens": 4
+        }
+      ]
+    },
+    {
+      "run": 1,
+      "session": "S-0005",
+      "question": "Каким моментом затягивать крышки коренных подшипников?",
+      "mode": "model",
+      "cited_pdf_pages": [
+        68,
+        248
+      ],
+      "elapsed_ms": 542,
+      "model_calls": [
+        {
+          "stage": "routing",
+          "prompt_tokens": 119,
+          "completion_tokens": 2
+        },
+        {
+          "stage": "evidence",
+          "prompt_tokens": 222,
+          "completion_tokens": 7
+        }
+      ]
+    },
+    {
+      "run": 1,
+      "session": "S-0063",
+      "question": "Можно ли своим ходом перегнать машину на базу?",
+      "mode": "abstain",
+      "cited_pdf_pages": [],
+      "elapsed_ms": 324,
+      "model_calls": [
+        {
+          "stage": "routing",
+          "prompt_tokens": 119,
+          "completion_tokens": 2
+        }
+      ]
+    },
+    {
+      "run": 1,
+      "session": "S-0063",
+      "question": "Покажи динамику проверок",
+      "mode": "history",
+      "cited_pdf_pages": [],
+      "elapsed_ms": 342,
+      "model_calls": [
+        {
+          "stage": "routing",
+          "prompt_tokens": 112,
+          "completion_tokens": 2
+        }
+      ]
+    },
+    {
+      "run": 1,
+      "session": "S-0063",
+      "question": "Подготовь заявку на дефектовку",
+      "mode": "draft",
+      "cited_pdf_pages": [],
+      "elapsed_ms": 373,
+      "model_calls": [
+        {
+          "stage": "routing",
+          "prompt_tokens": 136,
+          "completion_tokens": 2
+        }
+      ]
+    },
+    {
+      "run": 1,
+      "session": "S-0003",
+      "question": "Какие проверки провести?",
+      "mode": "report",
+      "cited_pdf_pages": [],
+      "elapsed_ms": 356,
+      "model_calls": [
+        {
+          "stage": "routing",
+          "prompt_tokens": 109,
+          "completion_tokens": 4
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "session": "S-0063",
+      "question": "Какой зазор на впуске?",
+      "mode": "model",
+      "cited_pdf_pages": [
+        173
+      ],
+      "elapsed_ms": 473,
+      "model_calls": [
+        {
+          "stage": "routing",
+          "prompt_tokens": 112,
+          "completion_tokens": 2
+        },
+        {
+          "stage": "evidence",
+          "prompt_tokens": 140,
+          "completion_tokens": 4
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "session": "S-0005",
+      "question": "Каким моментом затягивать крышки коренных подшипников?",
+      "mode": "model",
+      "cited_pdf_pages": [
+        68,
+        248
+      ],
+      "elapsed_ms": 513,
+      "model_calls": [
+        {
+          "stage": "routing",
+          "prompt_tokens": 119,
+          "completion_tokens": 2
+        },
+        {
+          "stage": "evidence",
+          "prompt_tokens": 222,
+          "completion_tokens": 7
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "session": "S-0063",
+      "question": "Можно ли своим ходом перегнать машину на базу?",
+      "mode": "abstain",
+      "cited_pdf_pages": [],
+      "elapsed_ms": 323,
+      "model_calls": [
+        {
+          "stage": "routing",
+          "prompt_tokens": 119,
+          "completion_tokens": 2
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "session": "S-0063",
+      "question": "Покажи динамику проверок",
+      "mode": "history",
+      "cited_pdf_pages": [],
+      "elapsed_ms": 328,
+      "model_calls": [
+        {
+          "stage": "routing",
+          "prompt_tokens": 112,
+          "completion_tokens": 2
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "session": "S-0063",
+      "question": "Подготовь заявку на дефектовку",
+      "mode": "draft",
+      "cited_pdf_pages": [],
+      "elapsed_ms": 320,
+      "model_calls": [
+        {
+          "stage": "routing",
+          "prompt_tokens": 136,
+          "completion_tokens": 2
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "session": "S-0003",
+      "question": "Какие проверки провести?",
+      "mode": "report",
+      "cited_pdf_pages": [],
+      "elapsed_ms": 440,
+      "model_calls": [
+        {
+          "stage": "routing",
+          "prompt_tokens": 109,
+          "completion_tokens": 4
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "session": "S-0063",
+      "question": "Какой зазор на впуске?",
+      "mode": "model",
+      "cited_pdf_pages": [
+        173
+      ],
+      "elapsed_ms": 469,
+      "model_calls": [
+        {
+          "stage": "routing",
+          "prompt_tokens": 112,
+          "completion_tokens": 2
+        },
+        {
+          "stage": "evidence",
+          "prompt_tokens": 140,
+          "completion_tokens": 4
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "session": "S-0005",
+      "question": "Каким моментом затягивать крышки коренных подшипников?",
+      "mode": "model",
+      "cited_pdf_pages": [
+        68,
+        248
+      ],
+      "elapsed_ms": 504,
+      "model_calls": [
+        {
+          "stage": "routing",
+          "prompt_tokens": 119,
+          "completion_tokens": 2
+        },
+        {
+          "stage": "evidence",
+          "prompt_tokens": 222,
+          "completion_tokens": 7
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "session": "S-0063",
+      "question": "Можно ли своим ходом перегнать машину на базу?",
+      "mode": "abstain",
+      "cited_pdf_pages": [],
+      "elapsed_ms": 316,
+      "model_calls": [
+        {
+          "stage": "routing",
+          "prompt_tokens": 119,
+          "completion_tokens": 2
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "session": "S-0063",
+      "question": "Покажи динамику проверок",
+      "mode": "history",
+      "cited_pdf_pages": [],
+      "elapsed_ms": 369,
+      "model_calls": [
+        {
+          "stage": "routing",
+          "prompt_tokens": 112,
+          "completion_tokens": 2
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "session": "S-0063",
+      "question": "Подготовь заявку на дефектовку",
+      "mode": "draft",
+      "cited_pdf_pages": [],
+      "elapsed_ms": 328,
+      "model_calls": [
+        {
+          "stage": "routing",
+          "prompt_tokens": 136,
+          "completion_tokens": 2
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "session": "S-0003",
+      "question": "Какие проверки провести?",
+      "mode": "report",
+      "cited_pdf_pages": [],
+      "elapsed_ms": 349,
+      "model_calls": [
+        {
+          "stage": "routing",
+          "prompt_tokens": 109,
+          "completion_tokens": 4
+        }
+      ]
+    }
+  ]
+}

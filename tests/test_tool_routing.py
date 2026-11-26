@@ -33,7 +33,7 @@ class ToolRouting(unittest.TestCase):
             for question, prediction, expected in examples:
                 data = {"choices": [{"message": {"content": prediction}}]}
                 response = io.BytesIO(json.dumps(data).encode())
-                with self.subTest(question=question), patch("agent_tools.urlopen", return_value=response) as send:
+                with self.subTest(question=question), patch("model_client.urlopen", return_value=response) as send:
                     self.assertEqual(agent_tools.choose(question), expected)
                     send.assert_called_once()
                     chat = json.loads(send.call_args.args[0].data)["messages"]

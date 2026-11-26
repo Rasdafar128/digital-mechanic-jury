@@ -23,14 +23,14 @@ import time
 
 FILES = (
     "server.py", "engine.py", "mechanic_languages.py", "agent_tools.py", "order_delivery.py",
-    "neuro_api.py", "corpus.py", "reference_pages.json", "corpus_index.json.gz",
+    "neuro_api.py", "model_client.py", "corpus.py", "reference_pages.json", "corpus_index.json.gz",
     "fixtures/vehicles.json", "fixtures/fault_types.json",
     "static/index.html", "static/style.css", "static/app.js", "static/fleet.js",
     "fastapi_app.py", "runtime_stack.py", "vendor/neurodvs/mock_ml/app.py",
     "vendor/neurodvs/mock_toir/app.py", "vendor/neurodvs/mock_ml/__init__.py",
     "vendor/neurodvs/mock_toir/__init__.py", "vendor/neurodvs/requirements.txt",
     "economics/index.html", "economics/economics.css", "economics/model.js",
-    "economics/view.js", "economics/unit-economics.xlsx", "economics/request-cost.xlsx",
+    "economics/view.js", "economics/unit-economics.xlsx", "economics/request-cost.xlsx", "economics/chat-usage.json",
     "demo/index.html", "demo/demo.mp4", "demo/pitch.mp4", "demo/pitch.ru.vtt",
 )
 PRIVATE = (

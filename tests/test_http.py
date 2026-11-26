@@ -84,6 +84,33 @@ class Workflow(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=5) as pool:
             self.assertEqual(len(set(pool.map(make, range(5)))), 1)
 
+    def test_token_usage_is_per_turn_and_survives_reopening(self):
+        _, case = self.call("POST", "/api/diagnose", {"vehicle_id": "O658MX98", "session_id": "S-0063"})
+        path = "/api/cases/" + case["id"]
+        def ask():
+            status, answer = self.call("POST", path + "/chat", {"question": "Какой зазор на впуске?"})
+            self.assertEqual(status, 200)
+            return answer["model_calls"]
+        def reply(content, usage):
+            data = {"choices": [{"message": {"content": content}}], "usage": usage}
+            return io.BytesIO(json.dumps(data).encode())
+
+        self.assertEqual(ask(), [])
+        with patch.dict(os.environ, {"MODEL_BASE_URL": "http://test/v1", "MODEL_ID": "test",
+                                     "MODEL_TOOL_ROUTING": "1"}):
+            responses = [reply("manual", {"prompt_tokens": 18, "completion_tokens": 2}),
+                         reply("[1]", {"prompt_tokens": 21, "completion_tokens": 4}),
+                         TimeoutError(), reply("[1]", {"prompt_tokens": True, "completion_tokens": -5})]
+            with patch("model_client.urlopen", side_effect=responses):
+                complete = ask()
+                incomplete = ask()
+        self.assertEqual(complete, [{"stage": "routing", "prompt_tokens": 18, "completion_tokens": 2},
+                                    {"stage": "evidence", "prompt_tokens": 21, "completion_tokens": 4}])
+        self.assertEqual(incomplete, [{"stage": s, "prompt_tokens": None, "completion_tokens": None}
+                                      for s in ("routing", "evidence")])
+        history = self.call("GET", path)[1]["messages"]
+        self.assertEqual([row["model_calls"] for row in history], [[], complete, incomplete])
+
     def test_vehicle_history_tracks_receipts_and_checks_by_vehicle_and_owner(self):
         def diagnose(vehicle, session):
             status, case = self.call("POST", "/api/diagnose", {"vehicle_id": vehicle, "session_id": session})
