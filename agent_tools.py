@@ -10,32 +10,41 @@ from urllib.request import Request, urlopen
 class Tool:
     name: str
     purpose: str
-    cues: tuple
+    request_pattern: str = ""
+    subject_pattern: str = ""
+
+    def requested(self, text):
+        return bool(self.request_pattern and re.match(self.request_pattern, text)
+                    and re.search(self.subject_pattern, text))
 
 
 TOOLS = (
     Tool("diagnose", "Получить свежий результат акустической проверки выбранной сессии",
-         ("получи результат", "запусти диагност", "повтори диагност", "покажи результат ml", "вызови ml", "проверь двигатель")),
+         r"(?:(?:запуст(?:и|ите|ить)|повтор(?:и|ите|ить)|выполн(?:и|ите|ить))\s+(?:диагност|проверк)"
+         r"|получ(?:и|ите|ить)\s+(?:новый\s+|свежий\s+)?результат"
+         r"|покаж(?:и|ите)\s+результат\s+ml\b|вызов(?:и|ите)\s+ml\b|проверь(?:те)?\s+двигатель\b)"),
     Tool("draft", "Подготовить черновик заявки ТОиР для проверки механиком",
-         ("созда", "оформ", "подготов", "сформир", "состав", "заведи")),
+         r"(?:созда(?:й|йте|ть)|оформ(?:и|ите|ить)|подготов(?:ь|ьте|ить)|"
+         r"сформир(?:уй|уйте|овать)|состав(?:ь|ьте|ить)|завед(?:и|ите)|завести)\b",
+         r"\b(?:заявк|дефектовк|наряд)"),
     Tool("history", "Посмотреть сохранённые проверки и заявки конкретной машины",
-         ("истори", "предыдущ", "прошлы", "динамик", "раньше")),
-    Tool("manual", "Ответить по документации на двигатель или объяснить полученный отчёт", ()),
+         r"(?:покаж(?:и|ите)|показать|посмотр(?:и|ите|еть)|откр(?:ой|ойте|ыть)|сравни(?:те|ть)?|"
+         r"вывед(?:и|ите)|расскажи(?:те)?|история|динамика|предыдущие|прошлые|последние|"
+         r"что\s+было|какие\s+были|были\s+ли)\b",
+         r"\b(?:истори\w*|динамик\w*(?=\s*(?:$|[?.!]|провер|индекс|аномал|состояни|anomaly_score|по\s+машин))"
+         r"|(?:предыдущ|прошл|последн)\w*\s+(?:проверк|диагност|сесси|заявк|результат)\w*|что было раньше)\b"),
+    Tool("manual", "Ответить по документации на двигатель или объяснить полученный отчёт"),
 )
 
 
 def choose(question):
-    query = question.casefold().replace("ё", "е")
-    score = {tool.name: sum(cue in query for cue in tool.cues) for tool in TOOLS}
-    wants_draft = bool(score["draft"] and re.search(r"заявк|дефектовк|наряд", query)
-                       and not re.search(r"\bне\b|\bкак\b", query))
-    if not wants_draft:
-        score["draft"] = 0
-    name = max(score, key=score.get) if any(score.values()) else "manual"
-    # A model can propose a read-only tool or the same explicitly requested draft.
+    query = question.casefold().replace("ё", "е").strip()
+    query = re.sub(r"^(?:(?:пожалуйста|а|теперь|тогда|давай|можешь|можете|хочу)\b[\s,]+)+", "", query)
+    requested = [tool.name for tool in TOOLS if tool.requested(query)]
+    name = requested[0] if requested else "manual"
     base, model = os.getenv("MODEL_BASE_URL"), os.getenv("MODEL_ID")
     if base and model and os.getenv("MODEL_TOOL_ROUTING", "1") == "1":
-        allowed = {t.name: t.purpose for t in TOOLS if t.name != "draft" or wants_draft}
+        allowed = {t.name: t.purpose for t in TOOLS if t.name != "draft" or "draft" in requested}
         messages = [{"role": "system", "content": "Выбери один инструмент для запроса механика. Ответ только имя. "
                       + json.dumps(allowed, ensure_ascii=False)}, {"role": "user", "content": question}]
         headers = {"Content-Type": "application/json"}
@@ -46,8 +55,11 @@ def choose(question):
                               data=json.dumps({"model": model, "messages": messages, "temperature": 0,
                                                "max_tokens": 12}).encode(), headers=headers)
             with urlopen(request, timeout=5) as response:
-                selected = json.loads(response.read(32000))["choices"][0]["message"]["content"].strip()
-            if selected in allowed:
+                content = json.loads(response.read(32000))["choices"][0]["message"]["content"]
+                selected = content.strip() if isinstance(content, str) else None
+            # The model sees the same tool descriptions for technical questions,
+            # but an unrelated prediction cannot open history or rerun an ML check.
+            if selected in requested or (selected == "manual" and not requested):
                 return selected
         except (OSError, ValueError, KeyError, IndexError, TypeError):
             pass

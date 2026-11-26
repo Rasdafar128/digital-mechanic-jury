@@ -89,6 +89,39 @@ class MockVerdict(unittest.TestCase):
                 self.assertFalse(a["sources"])
                 self.assertFalse(a["causes"])
 
+    def test_named_engine_rod_fastener_and_source_followup(self):
+        examples = {
+            "ЯМЗ-236М2": (250, "200–220"), "ЯМЗ-536": (325, "115±2°"),
+            "ЗМЗ-5234.10": (137, "66,6–73,5"), "ЗМЗ-40904.10": (230, "30±3"),
+            "ЗМЗ-40905.10": (230, "90±5°"),
+        }
+        for model, (physical_page, value) in examples.items():
+            with self.subTest(model=model):
+                report = dict(self.report, engine_model=model)
+                question = f"Какой момент затяжки шатунных болтов для {model}?"
+                first = engine.answer(report, self.pages, question)
+                self.assertIn(value, first["text"])
+                self.assertEqual([s["pdf_page"] for s in first["sources"]], [physical_page])
+                follow = engine.answer(report, self.pages, "Откуда это?", history=[{"question": question, **first}])
+                self.assertEqual(follow["sources"], first["sources"])
+                self.assertIn(f"PDF с. {physical_page}", follow["text"])
+        mismatch = engine.answer(self.report, self.pages, "Какой момент затяжки шатунных болтов для ЗМЗ-5234.10?")
+        self.assertEqual(mismatch["mode"], "abstain")
+
+    def test_source_followup_after_refusal_does_not_cite_older_answer(self):
+        first = engine.answer(self.report, self.pages, "Какой зазор на впуске?")
+        history = [{"role": "assistant", **first}, {"role": "assistant", "sources": []}]
+        follow = engine.answer(self.report, self.pages, "На какой странице?", history=history)
+        self.assertEqual((follow["mode"], follow["sources"]), ("abstain", []))
+
+    def test_recirculation_on_5234_can_be_documented(self):
+        report = dict(self.report, engine_model="ЗМЗ-5234.10", anomaly_type="F11",
+                      anomaly_title="Система рециркуляции отработавших газов")
+        result = engine.analyze(report, self.pages)
+        self.assertEqual([p["pdf_page"] for p in result["sources"]], [50])
+        self.assertIn("1700 об/мин", result["actions"][0])
+        self.assertIn("расход топлива", result["risks"][0])
+
     def test_nested_custom_diagnosis_and_vehicle(self):
         report = {"автомобиль": {"id": "A1"}, "record": {"engine_model": "ЯМЗ-536",
                   "диагноз": {"описание": "Стук клапанного механизма"}}}

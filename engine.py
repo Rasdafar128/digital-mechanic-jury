@@ -6,14 +6,14 @@ import re
 from pathlib import Path
 from urllib import request, parse
 
-from mechanic_languages import localize, localize_answer, normalized_question
+from mechanic_languages import MISSING, localize, localize_answer, normalized_question
 
 ROOT = Path(__file__).resolve().parent
 MODEL_KEYS = ("engine_model", "engineModel", "модель_двигателя", "модель двигателя", "engine_type")
 READING_KEYS = {"readings", "measurements", "metrics", "parameters", "observations", "результаты", "показания", "измерения"}
 WARNING = {"warning", "anomaly", "abnormal", "critical", "alert", "fault", "detected", "high", "low", "отклонение", "аномалия", "критический", "повышен", "понижен"}
 NORMAL = {"normal", "ok", "good", "nominal", "норма", "нормально"}
-NO_ANSWER = "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации."
+NO_ANSWER = MISSING + "\n\nПередайте автомобиль механику для дефектовки."
 KINDS = {"cause", "risk", "action", "norm"}
 STOP = set("что это есть или при как для по над чем кто из на от его она оно эта это этот еще уже мне мой пожалуйста можно нужно выше ниже каков какой каковы какие почему тогда нужно этом этом этой если что-то указаны покажи найди скажи двигателя двигатель двигателю руководстве руководство какой какие какая проверить проверять проверка проверки причина причины возможные неисправность делать риск рискованно риски дальше странице страницу норматив нормы норма узнать уточни поясни чему равен равны равна".split())
 
@@ -70,6 +70,9 @@ def demo_pages():
     pages = []
     for raw in json.loads(path.read_text(encoding="utf-8")):
         page = validate_page(raw)
+        if raw.get("doc_id"):
+            from corpus import link
+            page = link(dict(page, doc_id=raw["doc_id"]), page["model"])
         # Only authored reference pages may supply retrieval labels and curated facts.
         if isinstance(raw.get("tags"), list):
             page["tags"] = [_string(s, 150) for s in raw["tags"][:30] if isinstance(s, str)]
@@ -516,7 +519,7 @@ def _intent(question):
     q = question.lower().replace("ё", "е")
     if re.search(r"риск|опасн|грозит|последств|продолжа.{0,12}(работ|ехать|движ)", q):
         return "risk"
-    if re.search(r"момент.{0,20}затяж|како.{0,12}давлен|допуск|норматив|как(?:и[ехй]|ой|ов[ыа]?).{0,20}зазор|норм(?:ой|ах|ам|[аыуе])\b|сколько|како[йевы]+.{0,18}зазор|миллиметр", q):
+    if re.search(r"момент.{0,20}затяж|како.{0,12}давлен|допуск|норматив|как(?:и[ехй]|ой|ов[ыа]?).{0,20}зазор|норм(?:ой|ах|ам|[аыуе])\b|сколько|како[йевы]+.{0,18}зазор|миллиметр|температур\w*\s+(?:начала\s+)?откры", q):
         return "norm"
     if re.search(r"что.{0,12}значит|почему|причин|гипотез|чем вызван", q):
         return "cause"
@@ -574,6 +577,16 @@ def answer(report, pages, question, history=None):
         return {"text": REPEAT, "sources": [], "mode": "report"}
     if re.search(r"своим ходом|перегнать|перегон|доехать|продолжать движение|ехать до базы", question, re.I):
         return {"text": DEFER, "sources": [], "mode": "abstain"}
+    # Compare the complete designation, including a suffix such as М2, before
+    # tokenizing a question. Models from different families can share vocabulary.
+    family = re.match(r"[a-zа-яё]+", model, re.I)
+    families = {"ямз", "змз", "умз", "камаз", "ммз"}
+    if family:
+        families.add(family[0].casefold())
+    model_pattern = r"(?<!\w)(?:" + "|".join(map(re.escape, sorted(families))) + r")[ –—-]*\d+(?:[.-]\d+)*(?:[а-яёa-z]+\d*)?(?!\w)"
+    if any(_key(m) != _key(model) for m in re.findall(model_pattern, question, re.I)):
+        return {"text": NO_ANSWER, "sources": [], "mode": "abstain"}
+    question = re.sub(model_pattern, " ", question, flags=re.I)
     official = bool(_mock_status(report))
     if official:
         diagnosis = _identifiers(report)[1]
@@ -586,28 +599,22 @@ def answer(report, pages, question, history=None):
     intent = _intent(question)
     context = _tokens(_report_context(findings, labels)) - _tokens(model)
     q = question.lower().replace("ё", "е")
-    family = re.match(r"[a-zа-яё]+", model, re.I)
-    if family:
-        mentions = re.findall(r"(?<!\w)" + re.escape(family.group()) + r"[ –—-]*\d+(?:[.-]\d+)*(?!\w)", question, re.I)
-        if any(_key(m) != _key(model) for m in mentions):
-            return {"text": NO_ANSWER, "sources": [], "mode": "abstain"}
     if re.search(r"что.{0,14}(отклон|обнаруж|показал|нашел|выяв)|како.{0,5}отклонение|что.{0,10}отчет|результат.{0,10}(ml|проверки)|порог.{0,8}(ml|модел)", q):
         analysis = analyze(report, pages)
         return {"text": analysis["summary"], "sources": [], "mode": "report"}
     if re.fullmatch(r"[\s]*(?:а )?(?:какой источник|что указано в руководстве|откуда (?:это|данные)|на какой странице|покажи (?:источник|страницу))[?.!\s]*", q):
         if isinstance(history, list):
             for turn in reversed(history[-8:]):
-                if isinstance(turn, dict) and (turn.get("role") == "assistant" or "question" in turn) and turn.get("sources"):
-                    offered = {
-                        (source.get("source"), source.get("page"))
-                        for source in turn["sources"] if isinstance(source, dict)
-                    }
-                    confirmed = [
-                        page for page in pages
-                        if (page["source"], page["page"]) in offered and _key(page["model"]) == _key(model)
-                    ]
+                if isinstance(turn, dict) and (turn.get("role") == "assistant" or "question" in turn):
+                    # The server loads prior turns from the same case in SQLite.
+                    # A previous search may have found a different physical page
+                    # than the diagnostic fault or today's generic source query.
+                    confirmed = [source for source in turn.get("sources", [])
+                                 if isinstance(source, dict) and _key(source.get("model")) == _key(model)
+                                 and source.get("source") and source.get("page") and source.get("title")]
                     if confirmed:
                         return _source_reply(confirmed)
+                    return {"text": "В предыдущем ответе нет ссылки на руководство.", "sources": [], "mode": "abstain"}
         ranked = _rank(pages, model, context)[:2]
         if ranked:
             return _source_reply(ranked)
