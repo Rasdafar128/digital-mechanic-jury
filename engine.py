@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 from urllib import parse
 
-from mechanic_languages import CLARIFY_GAP, MISSING, localize, localize_answer, normalized_question
+from mechanic_languages import CLARIFY_GAP, CLARIFY_TORQUE, MISSING, localize, localize_answer, normalized_question
 import model_client
 
 ROOT = Path(__file__).resolve().parent
@@ -584,6 +584,13 @@ def _page_terms(page):
     return _tokens(" ".join(content))
 
 
+def _torque_context(history, model):
+    citations = _last_citations(history, model) or []
+    components = {page.get("fault_code") for page in citations}
+    # Separate cards may describe two fasteners on the same physical PDF page.
+    return citations if components in ({"N01"}, {"N02"}) else []
+
+
 def answer(report, pages, question, history=None, calls=None):
     question = normalized_question(_string(question, 2000))
     if not question:
@@ -609,6 +616,29 @@ def answer(report, pages, question, history=None, calls=None):
     if any(_key(m) != _key(model) for m in re.findall(model_pattern, question, re.I)):
         return {"text": NO_ANSWER, "sources": [], "mode": "abstain"}
     question = re.sub(model_pattern, " ", question, flags=re.I)
+    last_text = history[-1].get("text") if isinstance(history, list) and history and isinstance(history[-1], dict) else None
+    torque_pages = _torque_context(history, model)
+    if (last_text == CLARIFY_TORQUE or torque_pages) and not _intent(question):
+        # Expand a component-only reply without losing qualifiers that retrieval
+        # must match. A new standalone question still takes its normal route.
+        if re.match(r"^\s*(?:(?:а\s+)?(?:для|у)\s+|(?:шатунн|коренн|болт|гайк|гаек|крышк|крыше))", question, re.I):
+            component = re.sub(r"^\s*(?:а\s+)?(?:для|у)\s+", "", question, flags=re.I)
+            question = normalized_question("Каким моментом затягивать " + component)
+    focus = _tokens(question) - _tokens(model) - QUESTION_FILLER
+    intent = _intent(question)
+    torque_terms = focus - _tokens("момент затяжки подскажите надо")
+    generic_fasteners = _tokens("болт болта болты болтов гайка гайки гаек гайку крепёж крепления крышки соединения")
+    unspecified_torque = (intent == "norm" and {"момен", "затяж"} <= focus and
+                          torque_terms <= generic_fasteners)
+    if unspecified_torque:
+        if torque_pages and not torque_terms:
+            # A repeat of a known specification needs only the authored norms
+            # from the cited cards; a new search could choose another fastener.
+            lines = [f"{fact['text']} [{index}]" for index, page in enumerate(torque_pages, 1)
+                     for fact in page.get("facts", []) if fact["kind"] == "norm"]
+            if lines:
+                return {"text": "\n\n".join(lines), "sources": torque_pages, "mode": "retrieval"}
+        return {"text": CLARIFY_TORQUE, "sources": [], "mode": "abstain"}
     official = bool(_mock_status(report))
     fault_pages = []
     if official:
@@ -619,8 +649,6 @@ def answer(report, pages, question, history=None, calls=None):
         if report.get("anomaly_type"):
             fault_pages = _corpus_pages(model, fault_code=report["anomaly_type"])
             pages = _unique_pages(pages + fault_pages)
-    terms = _tokens(question) - _tokens(model)
-    intent = _intent(question)
     context = _tokens(_report_context(findings, labels)) - _tokens(model)
     q = question.lower().replace("ё", "е")
     if re.search(r"что.{0,14}(отклон|обнаруж|показал|нашел|выяв)|како.{0,5}отклонение|что.{0,10}отчет|результат.{0,10}(ml|проверки)|порог.{0,8}(ml|модел)", q):
@@ -636,7 +664,6 @@ def answer(report, pages, question, history=None, calls=None):
         if ranked:
             return _source_reply(ranked)
     # General follow-ups inherit the case. New technical nouns must match a page.
-    focus = terms - QUESTION_FILLER
     subject = labels[0] if official and labels else _report_context(findings, labels)[:300]
     norm_risk_followup = False
     if re.search(r"периодич|интервал|когда.{0,20}(провер|контрол)|как часто|через скольк", q):

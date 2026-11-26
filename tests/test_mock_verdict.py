@@ -175,6 +175,41 @@ class MockVerdict(unittest.TestCase):
         follow = engine.answer(self.report, self.pages, "На какой странице?", history=history)
         self.assertEqual((follow["mode"], follow["sources"]), ("abstain", []))
 
+    def test_torque_clarification_follows_the_fastener_even_on_a_shared_pdf_page(self):
+        for model in ("ЯМЗ-236М2", "ЯМЗ-536", "ЗМЗ-5234.10", "ЗМЗ-40904.10", "ЗМЗ-40905.10"):
+            report = dict(self.report, engine_model=model)
+            with self.subTest(model=model):
+                first = engine.answer(report, self.pages, "Каким моментом затягивать?")
+                self.assertEqual((first["text"], first["sources"]), (engine.CLARIFY_TORQUE, []))
+                history = [{"role": "assistant", **first}]
+                for reply, card in (("Шатунные болты", "N02"), ("А для крышек коренных подшипников?", "N01")):
+                    specific = engine.answer(report, self.pages, reply, history)
+                    self.assertEqual({p["fault_code"] for p in specific["sources"]}, {card})
+                    history.append({"role": "assistant", **specific})
+                    with patch("engine._select_with_model", side_effect=AssertionError("repeat uses the cited specification")):
+                        again = engine.answer(report, self.pages, "А момент затяжки?", history)
+                    self.assertEqual((again["text"], again["sources"]), (specific["text"], specific["sources"]))
+                    history.append({"role": "assistant", **again})
+                for question in ("Каким моментом затягивать гайки?", "А для болтов неизвестного узла?",
+                                 "Какой момент затяжки для УМЗ-4216?"):
+                    result = engine.answer(report, self.pages, question, history)
+                    self.assertEqual((result["mode"], result["sources"]), ("abstain", []))
+                history.append({"role": "assistant", **result})
+                self.assertEqual(engine.answer(report, self.pages, "Какой момент затяжки?", history)["text"], engine.CLARIFY_TORQUE)
+
+    def test_unqualified_torque_does_not_override_failed_recording_or_mix_cards(self):
+        generic = "Какой момент затяжки болтов крепления?"
+        self.assertEqual(engine.answer(dict(self.report, status="check_failed"), self.pages, generic)["text"], engine.REPEAT)
+        for lang in ("tg", "uz", "hi"):
+            result = engine.localize_answer(engine.answer(self.report, self.pages, generic), lang)
+            self.assertEqual((result["translation"]["status"], result["sources"]), ("translated", []))
+        mixed = []
+        for fastener in ("шатунных болтов", "крышек коренных подшипников"):
+            result = engine.answer(self.report, self.pages, "Какой момент затяжки " + fastener + "?")
+            mixed.extend(result["sources"])
+        reply = engine.answer(self.report, self.pages, "А каким моментом тянуть?", [{"role": "assistant", "sources": mixed}])
+        self.assertEqual((reply["text"], reply["sources"]), (engine.CLARIFY_TORQUE, []))
+
     def test_recirculation_on_5234_can_be_documented(self):
         report = dict(self.report, engine_model="ЗМЗ-5234.10", anomaly_type="F11",
                       anomaly_title="Система рециркуляции отработавших газов")

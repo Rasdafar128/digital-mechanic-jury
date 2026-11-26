@@ -8,10 +8,15 @@ NEED_MANUAL = "Добавьте страницу руководства для �
 COLD = "Впуск: 0,30–0,40 мм. Выпуск: 0,40–0,50 мм. Для регулировки двигатель должен быть холодным или остановленным не менее часа."
 MISSING = "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации."
 CLARIFY_GAP = "Уточните узел и детали, между которыми измеряете зазор. Это поможет выбрать норматив из руководства."
+CLARIFY_TORQUE = "Какой крепёж затягиваете и в каком узле? У разных соединений одного двигателя разные моменты затяжки."
 
 # Values are Tajik, Uzbek (Latin) and Hindi, in that order. All numeric values and
 # equipment designations remain unchanged. Keys are the exact authored source text.
 PHRASES = {
+    CLARIFY_TORQUE: (
+        "Кадом пайвасткунакро дар кадом гиреҳ маҳкам мекунед? Пайвастҳои гуногуни як муҳаррик моментҳои гуногуни маҳкамкунӣ доранд.",
+        "Qaysi uzelda qaysi mahkamlagichni tortyapsiz? Bitta dvigatelning turli birikmalari uchun tortish momentlari har xil.",
+        "आप किस हिस्से में कौन-सा बोल्ट या नट कस रहे हैं? एक ही इंजन के अलग-अलग जोड़ों के लिए कसने का टॉर्क अलग होता है।"),
     CLARIFY_GAP: (
         "Гиреҳ ва қисмҳоеро, ки фосилаи байни онҳоро чен мекунед, муайян кунед. Ин ба интихоби меъёр аз дастур кумак мекунад.",
         "Qaysi uzelda va qaysi detallar orasidagi tirqishni o‘lchayotganingizni aniqlashtiring. Bu qo‘llanmadagi tegishli me’yorni tanlashga yordam beradi.",
@@ -128,15 +133,15 @@ def normalized_question(question):
     # Manuals label torque tables «момент затяжки»; mechanics often ask using a verb.
     # Keep the component and engine designation so unrelated fasteners still abstain.
     torque = re.match(
-        r"^(?:(?:подскажи(?:те)?|скажи(?:те)?)[,\s]+)?(?:(?:с\s+)?каким\s+моментом|до\s+какого\s+момента)"
-        r"\s+(?:(?:надо|нужно|следует)\s+)?(?:тянуть|затянуть|затягивать|затягивают)\s+(.+)$",
-        question.strip(), re.I,
+        r"^(?:а\s+)?(?:(?:подскажи(?:те)?|скажи(?:те)?)[,\s]+)?(?:(?:с\s+)?каким\s+моментом|до\s+какого\s+момента)"
+        r"\s+(?:(?:надо|нужно|следует)\s+)?(?:тянуть|затянуть|затягивать|затягивают)(?:\s+(.+))?$",
+        question.strip().rstrip("?!."), re.I,
     )
     if torque:
         component = re.sub(r"\bшатунные\s+(болты|гайки)\b", lambda m:
                            "шатунных " + ("болтов" if m[1].casefold() == "болты" else "гаек"),
-                           torque[1], flags=re.I)
-        return "Какой момент затяжки " + component
+                           torque[1] or "", flags=re.I)
+        return ("Какой момент затяжки " + component).rstrip() + "?"
     return question
 
 
