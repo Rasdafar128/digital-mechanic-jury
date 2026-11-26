@@ -19,10 +19,12 @@
 !/economics/economics.css
 !/economics/index.html
 !/economics/unit-economics.xlsx
+!/economics/request-cost.xlsx
 !/demo/
 !/demo/index.html
 !/demo/demo.mp4
 !/demo/pitch.mp4
+!/demo/pitch.ru.vtt
 __pycache__
 **/__pycache__/
 **/*.pyc

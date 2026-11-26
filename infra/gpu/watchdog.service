@@ -1,0 +1,11 @@
+[Unit]
+Description=Check Digital Mechanic web and GPU services
+After=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/digital-mechanic/check_services.py
+TimeoutStartSec=4min
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes

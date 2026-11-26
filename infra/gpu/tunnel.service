@@ -1,0 +1,19 @@
+[Unit]
+Description=Digital Mechanic private GPU connection
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=digital-mechanic-link
+Group=digital-mechanic-link
+ExecStart=/usr/bin/ssh -NT -F /var/lib/digital-mechanic-link/ssh.conf mechanic-vast
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

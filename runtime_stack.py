@@ -1,6 +1,5 @@
 """Start a private pair of mock services and the public web worker on a Docker-free host."""
 import http.client
-import importlib.util
 import json
 import os
 import signal
@@ -29,6 +28,16 @@ def healthy(port):
         conn.close()
 
 
+def asgi_available():
+    try:
+        from fastapi import FastAPI
+        from pydantic import BaseModel
+        from uvicorn import Config
+    except (ImportError, AttributeError):
+        return False
+    return hasattr(BaseModel, "model_fields") and callable(FastAPI) and callable(Config)
+
+
 def serve():
     children = []
     live = True
@@ -39,7 +48,7 @@ def serve():
     signal.signal(signal.SIGINT, stop)
     env = dict(os.environ)
     env.setdefault("MOCK_DATA_PATH", str(Path(__file__).resolve().parent / "fixtures/vehicles.json"))
-    asgi = all(importlib.util.find_spec(p) is not None for p in ("uvicorn", "fastapi", "pydantic"))
+    asgi = asgi_available()
     try:
         for name, variable in (("ml", "ML_API_BASE_URL"), ("toir", "TOIR_API_BASE_URL")):
             if env.get(variable):
