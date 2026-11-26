@@ -83,6 +83,23 @@ const MechanicEconomics = (() => {
     }
     return result;
   }
-  return { fields, calculate };
+  const engines = ["ЯМЗ-236М2", "ЯМЗ-536", "ЗМЗ-5234.10", "ЗМЗ-40904.10", "ЗМЗ-40905.10"];
+  function summarizePilot(pairs) {
+    if (!Array.isArray(pairs)) throw new RangeError("Ожидается список пар замеров.");
+    let manual = 0, assisted = 0, accepted = 0;
+    for (const pair of pairs) {
+      if (!pair || !engines.includes(pair.engine) || typeof pair.fault !== "string" || !/^F(0[1-9]|1[0-4])$/.test(pair.fault) ||
+          !["accepted", "rejected"].includes(pair.outcome) ||
+          ![pair.manual, pair.assisted].every(minutes => Number.isFinite(minutes) && minutes >= 0)) {
+        throw new RangeError("Проверьте модель двигателя, тип отклонения, результат и время.");
+      }
+      manual += pair.manual;
+      assisted += pair.assisted;
+      if (pair.outcome === "accepted") accepted++;
+    }
+    if (!Number.isFinite(manual) || !Number.isFinite(assisted)) throw new RangeError("Суммарное время слишком велико.");
+    return { count: pairs.length, accepted, rejected: pairs.length - accepted, manual, assisted, saved: manual - assisted };
+  }
+  return { fields, calculate, engines, summarizePilot };
 })();
 if (typeof module !== "undefined") module.exports = MechanicEconomics;

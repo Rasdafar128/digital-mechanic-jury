@@ -46,6 +46,15 @@ dt { color:var(--muted); font-size:.91rem }
 dd { margin:0; font-weight:650; text-align:right; font-variant-numeric:tabular-nums }
 summary { font-weight:650; cursor:pointer }
 details p { margin-top:12px; color:var(--muted); font-size:.92rem }
+#pilot-form { margin:16px 0 }
+#pilot select { width:100%; min-width:0; padding:9px 6px; border:1px solid #aebfbb; border-radius:6px; color:var(--ink); background:white; font:inherit }
+#pilot select:focus-visible,button:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+#pilot-form button { margin-top:14px }
+#pilot-summary { font-weight:650; color:var(--ink) }
+#pilot-rows { padding:0 0 0 22px; font-size:.9rem; max-height:19rem; overflow:auto }
+#pilot-rows li { padding:6px 0; border-bottom:1px solid var(--line) }
+#pilot-rows button { margin:3px 0 3px 8px }
+#pilot-download:disabled { opacity:.55; cursor:default }
 @media (max-width:760px) { .shell{width:calc(100% - 28px)} .layout{grid-template-columns:1fr} .results{gap:6px} .results article{padding:12px}.results strong{font-size:1.55rem} }
 @media (max-width:540px) { .results{grid-template-columns:1fr 1fr} .results article.focus{grid-column:1/-1} .fields{column-gap:8px} .nav{font-size:.77rem} .unit{font-size:.65rem} }
 @media (max-width:380px) { .fields{grid-template-columns:1fr} }

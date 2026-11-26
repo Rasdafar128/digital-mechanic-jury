@@ -73,4 +73,93 @@
     refresh();
   });
   refresh();
+
+  const { engines, summarizePilot } = MechanicEconomics;
+  const storageKey = "digital-mechanic.pilot.v1";
+  const outcomes = { accepted: "принят", rejected: "отклонён" };
+  for (const engine of engines) find("pilot-engine").add(new Option(engine, engine));
+  for (let n = 1; n <= 14; n++) {
+    const code = "F" + String(n).padStart(2, "0");
+    find("pilot-fault").add(new Option(code, code));
+  }
+  let pairs = [];
+  try {
+    const stored = JSON.parse(sessionStorage.getItem(storageKey) || "[]");
+    summarizePilot(stored);
+    pairs = stored;
+  } catch {
+    find("pilot-storage").textContent = "Не удалось загрузить сохранённые записи. Скачайте новые замеры перед закрытием вкладки.";
+  }
+  function renderPilot() {
+    const totals = summarizePilot(pairs);
+    const minutes = value => formatter.format(value) + " мин";
+    const difference = totals.saved < 0
+      ? "Дополнительно затрачено " + minutes(-totals.saved)
+      : "Сэкономлено " + minutes(totals.saved);
+    find("pilot-summary").textContent = totals.count
+      ? `Пар замеров — ${totals.count}, черновиков принято — ${totals.accepted}, отклонено — ${totals.rejected}. Вручную ${minutes(totals.manual)}, с помощником ${minutes(totals.assisted)}. ${difference}.`
+      : "Замеров пока нет.";
+    find("pilot-download").disabled = !totals.count;
+    const list = find("pilot-rows");
+    list.replaceChildren();
+    pairs.forEach((pair, index) => {
+      const item = document.createElement("li");
+      item.textContent = `${pair.engine} · ${pair.fault} · ${minutes(pair.manual)} → ${minutes(pair.assisted)} · ${outcomes[pair.outcome]}`;
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.textContent = "Удалить";
+      remove.setAttribute("aria-label", "Удалить пару " + (index + 1));
+      remove.addEventListener("click", () => {
+        pairs.splice(index, 1);
+        savePilot();
+        (list.children[Math.min(index, pairs.length - 1)]?.querySelector("button") || find("pilot-engine")).focus();
+      });
+      item.append(remove);
+      list.append(item);
+    });
+  }
+  function savePilot() {
+    try {
+      sessionStorage.setItem(storageKey, JSON.stringify(pairs));
+    } catch {
+      find("pilot-storage").textContent = "Браузер не сохранил последние изменения. Скачайте CSV до обновления страницы.";
+    }
+    renderPilot();
+  }
+  find("pilot-form").addEventListener("submit", event => {
+    event.preventDefault();
+    const pair = {
+      engine: find("pilot-engine").value, fault: find("pilot-fault").value,
+      manual: find("pilot-manual").valueAsNumber, assisted: find("pilot-assisted").valueAsNumber,
+      outcome: find("pilot-outcome").value
+    };
+    const updated = [...pairs, pair];
+    try {
+      summarizePilot(updated);
+    } catch (error) {
+      find("pilot-summary").textContent = error.message;
+      return;
+    }
+    pairs = updated;
+    savePilot();
+    for (const field of ["pilot-manual", "pilot-assisted", "pilot-outcome"]) find(field).value = "";
+    find("pilot-manual").focus();
+  });
+  find("pilot-download").addEventListener("click", () => {
+    const rows = [["Пара", "Двигатель", "Тип отклонения", "Вручную, мин", "С помощником, мин", "Черновик"]];
+    const decimal = value => String(value).replace(".", ",");
+    pairs.forEach((pair, index) => rows.push([
+      index + 1, pair.engine, pair.fault, decimal(pair.manual), decimal(pair.assisted), outcomes[pair.outcome]
+    ]));
+    const data = "\uFEFF" + rows.map(row => row.join(";")).join("\r\n") + "\r\n";
+    const url = URL.createObjectURL(new Blob([data], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "digital-mechanic-pilot.csv";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  renderPilot();
 })();

@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { fields, calculate } = require("./model.js");
+const { fields, calculate, summarizePilot } = require("./model.js");
 const base = Object.fromEntries(fields.map(field => [field.key, field.initial]));
 const run = overrides => calculate({ ...base, ...overrides });
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, String(actual));
@@ -94,5 +94,25 @@ test("rejected drafts add full labor expense", () => {
 test("invalid counts, token values and percentages are rejected", () => {
   for (const overrides of [{seats:0.5},{reports:0.5},{accepted:101},{requests:0},{tokens:0},{labor:NaN},{requests:1e308}]) {
     assert.throws(() => run(overrides), RangeError);
+  }
+});
+
+test("journal counts rework and the actual manual baseline for each comparison", () => {
+  const accepted = { engine: "ЯМЗ-536", fault: "F01", manual: 20, assisted: 8, outcome: "accepted" };
+  const rejected = { engine: "ЗМЗ-40905.10", fault: "F04", manual: 35, assisted: 40, outcome: "rejected" };
+  assert.deepEqual(summarizePilot([accepted, rejected]), {
+    count: 2, accepted: 1, rejected: 1, manual: 55, assisted: 48, saved: 7
+  });
+  assert.equal(summarizePilot([rejected]).saved, -5);
+  assert.deepEqual(summarizePilot([]), { count: 0, accepted: 0, rejected: 0, manual: 0, assisted: 0, saved: 0 });
+  assert.equal(summarizePilot([{ ...accepted, manual: 0, assisted: 0.5 }]).saved, -0.5);
+});
+
+test("journal rejects missing, invalid and overflowing observations", () => {
+  const valid = { engine: "ЯМЗ-536", fault: "F14", manual: 2, assisted: 1, outcome: "rejected" };
+  for (const invalid of [null, "", {}, [null], [{}], [{ ...valid, manual: null }], [{ ...valid, assisted: -1 }],
+    [{ ...valid, assisted: NaN }], [{ ...valid, engine: "другая" }], [{ ...valid, fault: "F15" }],
+    [{ ...valid, fault: ["F14"] }], [{ ...valid, outcome: "unknown" }], Array(2).fill({ ...valid, manual: Number.MAX_VALUE })]) {
+    assert.throws(() => summarizePilot(invalid), RangeError);
   }
 });

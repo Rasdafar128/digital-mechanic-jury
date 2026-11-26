@@ -44,6 +44,23 @@
           <div><dt>Эффект первого года с внедрением</dt><dd id="firstYear">—</dd></div>
         </dl>
       </section>
+      <details id="pilot" class="panel"><summary>Сравнить время работы на пилоте</summary>
+        <p>Для одной пары выберите два сопоставимых разбора на одной модели двигателя с одним типом отклонения. Засеките время от получения отчёта до готовой проверенной заявки. Если черновик отклонён, включите в замер с помощником все правки и повторную ручную работу.</p>
+        <form id="pilot-form">
+          <div class="fields">
+            <label>Модель двигателя<select id="pilot-engine" required><option value="">Выберите модель</option></select></label>
+            <label>Тип отклонения<select id="pilot-fault" required><option value="">Выберите код</option></select></label>
+            <label>Вручную, мин<span class="inputrow"><input id="pilot-manual" type="number" min="0" step="any" required></span></label>
+            <label>С помощником, мин<span class="inputrow"><input id="pilot-assisted" type="number" min="0" step="any" required></span></label>
+            <label>Черновик заявки<select id="pilot-outcome" required><option value="">Выберите исход</option><option value="accepted">Принят</option><option value="rejected">Отклонён</option></select></label>
+          </div>
+          <button type="submit">Добавить пару замеров</button>
+        </form>
+        <p id="pilot-summary" role="status">Замеров пока нет.</p>
+        <ol id="pilot-rows" aria-label="Введённые пары замеров"></ol>
+        <button type="button" id="pilot-download" disabled>Скачать замеры (CSV)</button>
+        <p id="pilot-storage">Записи хранятся в этой вкладке. Скачайте CSV до её закрытия.</p>
+      </details>
       <section class="panel"><h2>Экономика оператора</h2>
         <dl>
           <div><dt>Выручка от подписок в месяц</dt><dd id="revenue">—</dd></div>
