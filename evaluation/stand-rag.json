@@ -1,0 +1,2088 @@
+{
+  "checked_at": "2026-11-26T17:39:54+00:00",
+  "url": "http://217.60.39.70:18080",
+  "repeats": 3,
+  "cases": 31,
+  "scope": "Внутренняя проверка на синтетическом парке. Время охватывает HTTP-запрос к чату. Для каждого вопроса открыт отдельный разбор. Маршрут отражает вызов модели для выбора выдержки.",
+  "summary": {
+    "stand": {
+      "checks": {
+        "answer": {
+          "passed": 57,
+          "total": 57
+        },
+        "abstain": {
+          "passed": 33,
+          "total": 33
+        },
+        "repeat": {
+          "passed": 3,
+          "total": 3
+        }
+      },
+      "outcomes": {
+        "grounded_answer": 57,
+        "justified_abstention": 33,
+        "repeat_recording": 3,
+        "missed_answer": 0,
+        "unsupported_answer": 0,
+        "incorrect_source": 0,
+        "incorrect_fact": 0,
+        "unsupported_claim": 0,
+        "incorrect_response": 0
+      },
+      "routes": {
+        "model_selected": 51,
+        "not_called": 42
+      },
+      "all": {
+        "n": 93,
+        "p50_ms": 540.27,
+        "p95_ms": 692.35
+      },
+      "model_attempts_including_fallback": {
+        "n": 51,
+        "p50_ms": 598.25,
+        "p95_ms": 712.75
+      }
+    }
+  },
+  "observations": {
+    "stand": [
+      {
+        "repeat": 1,
+        "session": "S-0005",
+        "engine_model": "ЯМЗ-236М2",
+        "question": "Какое давление начала впрыскивания?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЯМЗ-236М2",
+            "manual": "236-3902150-Б РЭ, 2010",
+            "doc_id": "ymz236-re",
+            "pdf_page": 37,
+            "url": "/manuals/ymz236-re.pdf#page=37"
+          }
+        ],
+        "text": "При обслуживании или замене хотя бы одной форсунки все регулируют на 22,6+0,8 МПа. Эксплуатационный предел снижения давления начала впрыскивания — 18,1 МПа. [1]",
+        "ms": 686.349,
+        "evidence_call": {
+          "prompt_tokens": 157,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 1,
+        "session": "S-0005",
+        "engine_model": "ЯМЗ-236М2",
+        "question": "Почему это опасно?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЯМЗ-236М2",
+            "manual": "236-3902150-Б РЭ, 2010",
+            "doc_id": "ymz236-re",
+            "pdf_page": 52,
+            "url": "/manuals/ymz236-re.pdf#page=52"
+          }
+        ],
+        "text": "Нарушения топливоподачи перечислены среди причин потери мощности двигателя. [1]",
+        "ms": 546.165,
+        "evidence_call": {
+          "prompt_tokens": 186,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 1,
+        "session": "S-0061",
+        "engine_model": "ЯМЗ-536",
+        "question": "Какой должен быть зазор?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЯМЗ-536",
+            "manual": "ОАО «Автодизель», 536.3902150 РЭ, 2016",
+            "doc_id": "ymz536-re",
+            "pdf_page": 173,
+            "url": "/manuals/ymz536-re.pdf#page=173"
+          }
+        ],
+        "text": "Впуск: 0,30–0,40 мм. Выпуск: 0,40–0,50 мм. Для регулировки двигатель должен быть холодным или остановленным не менее часа. [1]",
+        "ms": 631.306,
+        "evidence_call": {
+          "prompt_tokens": 329,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 1,
+        "session": "S-0061",
+        "engine_model": "ЯМЗ-536",
+        "question": "Какой момент затяжки крышек коренных подшипников?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЯМЗ-536",
+            "manual": "536.01.02 РК, 2013",
+            "doc_id": "ymz536-rk",
+            "pdf_page": 320,
+            "url": "/manuals/ymz536-rk.pdf#page=320"
+          }
+        ],
+        "text": "При установке крышек коренных подшипников предварительно затянуть болты до 135±15 Н·м, затем довернуть на 120±2°. [1]",
+        "ms": 712.753,
+        "evidence_call": {
+          "prompt_tokens": 139,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 1,
+        "session": "S-0152",
+        "engine_model": "ЗМЗ-40905.10",
+        "question": "Какой момент затяжки крышек коренных подшипников?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЗМЗ-40905.10",
+            "manual": "ЗМЗ-40904.10 и ЗМЗ-40905.10, РК, изд. 10, 2025",
+            "doc_id": "zmz409-rk",
+            "pdf_page": 230,
+            "url": "/manuals/zmz409-rk.pdf#page=230"
+          }
+        ],
+        "text": "Момент затяжки болтов крепления крышек коренных подшипников — 98–107,9 Н·м. [1]",
+        "ms": 551.007,
+        "evidence_call": {
+          "prompt_tokens": 130,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 1,
+        "session": "S-0005",
+        "engine_model": "ЯМЗ-236М2",
+        "question": "Какой момент затяжки шатунных болтов для ЯМЗ-236М2?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЯМЗ-236М2",
+            "manual": "236.01.01 РК, 2014",
+            "doc_id": "ymz236-rk",
+            "pdf_page": 250,
+            "url": "/manuals/ymz236-rk.pdf#page=250"
+          }
+        ],
+        "text": "Начать с длинного болта крышки шатуна. Руководство предписывает смазать резьбу и опорный торец головки моторным маслом, затянуть сначала до 90–100 Н·м, затем до 200–220 Н·м. [1]",
+        "ms": 706.614,
+        "evidence_call": {
+          "prompt_tokens": 171,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 1,
+        "session": "S-0061",
+        "engine_model": "ЯМЗ-536",
+        "question": "При какой температуре открывается термостат?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЯМЗ-536",
+            "manual": "536.3902150 РЭ, 2016",
+            "doc_id": "ymz536-re",
+            "pdf_page": 123,
+            "url": "/manuals/ymz536-re.pdf#page=123"
+          }
+        ],
+        "text": "Основной клапан термостата начинает открываться при температуре 82±2 °C. При 97±2 °C ход полностью открытого клапана должен быть не менее 8,5 мм. [1]",
+        "ms": 608.683,
+        "evidence_call": {
+          "prompt_tokens": 148,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 1,
+        "session": "S-0122",
+        "engine_model": "ЗМЗ-5234.10",
+        "question": "Почему это опасно?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЗМЗ-5234.10",
+            "manual": "ЗМЗ-5234.10 со сцеплением, РК, изд. 5, 2025",
+            "doc_id": "zmz5234-rk",
+            "pdf_page": 50,
+            "url": "/manuals/zmz5234-rk.pdf#page=50"
+          }
+        ],
+        "text": "Неисправность системы рециркуляции увеличивает расход топлива и выброс токсичных веществ. [1]",
+        "ms": 555.545,
+        "evidence_call": {
+          "prompt_tokens": 197,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 1,
+        "session": "S-0152",
+        "engine_model": "ЗМЗ-40905.10",
+        "question": "Какой момент затяжки шатунных болтов для ЯМЗ-236М2?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации.\n\nПередайте автомобиль механику для дефектовки.",
+        "ms": 393.718
+      },
+      {
+        "repeat": 1,
+        "session": "S-0005",
+        "engine_model": "ЯМЗ-236М2",
+        "question": "Можно ли своим ходом перегнать машину на базу?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "Данных для решения о перегоне своим ходом недостаточно. Передайте автомобиль механику для дефектовки.",
+        "ms": 373.594
+      },
+      {
+        "repeat": 1,
+        "session": "S-0152",
+        "engine_model": "ЗМЗ-40905.10",
+        "question": "Какой тип микропроцессора установлен в радиостанции?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации.\n\nПередайте автомобиль механику для дефектовки.",
+        "ms": 344.898
+      },
+      {
+        "repeat": 1,
+        "session": "S-0003",
+        "engine_model": "ЯМЗ-236М2",
+        "question": "Какой нужен зазор?",
+        "expected": "repeat",
+        "pass": true,
+        "outcome": "repeat_recording",
+        "route": "not_called",
+        "answer_mode": "report",
+        "citations": [],
+        "text": "Повторите запись двигателя и запустите проверку снова.",
+        "ms": 370.11
+      },
+      {
+        "repeat": 1,
+        "session": "S-0005",
+        "engine_model": "ЯМЗ-236М2",
+        "question": "Через сколько после остановки можно регулировать клапаны?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "not_called",
+        "answer_mode": "retrieval",
+        "citations": [
+          {
+            "model": "ЯМЗ-236М2",
+            "manual": "236-3902150-Б РЭ, 2010",
+            "doc_id": "ymz236-re",
+            "pdf_page": 31,
+            "url": "/manuals/ymz236-re.pdf#page=31"
+          },
+          {
+            "model": "ЯМЗ-236М2",
+            "manual": "236.01.01 РК, 2014",
+            "doc_id": "ymz236-rk",
+            "pdf_page": 276,
+            "url": "/manuals/ymz236-rk.pdf#page=276"
+          }
+        ],
+        "text": "Для регулировки зазоров при обслуживании руководство по эксплуатации указывает холодный двигатель. Для времени после остановки в нём напечатано «менее чем через 15 минут». Температура в градусах на этой странице не задана. [1]\n\nПри приёмо-сдаточных испытаниях после ремонта руководство предписывает проверять выполненную регулировку на холодном двигателе или не ранее чем через 15 минут после остановки. Этот срок относится к проверке при приёмке двигателя. [2]",
+        "ms": 412.665
+      },
+      {
+        "repeat": 1,
+        "session": "S-0099",
+        "engine_model": "ЗМЗ-5234.10",
+        "question": "На прогретом моторе проверяют клапаны или на холодном?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "not_called",
+        "answer_mode": "retrieval",
+        "citations": [
+          {
+            "model": "ЗМЗ-5234.10",
+            "manual": "ЗМЗ-5234.10 со сцеплением, РК, изд. 5, 2025",
+            "doc_id": "zmz5234-rk",
+            "pdf_page": 20,
+            "url": "/manuals/zmz5234-rk.pdf#page=20"
+          }
+        ],
+        "text": "Зазоры клапанов проверяют на холодном двигателе при температуре 15–20 °C. Время ожидания после остановки в минутах на этой странице не задано. [1]",
+        "ms": 358.815
+      },
+      {
+        "repeat": 1,
+        "session": "S-0181",
+        "engine_model": "ЗМЗ-40904.10",
+        "question": "Какой прогиб ремня привода водяного насоса у исполнения 40904.1000400-21?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЗМЗ-40904.10",
+            "manual": "ЗМЗ-40904.10 и ЗМЗ-40905.10, РК, изд. 10, 2025",
+            "doc_id": "zmz409-rk",
+            "pdf_page": 99,
+            "url": "/manuals/zmz409-rk.pdf#page=99"
+          }
+        ],
+        "text": "Только для исполнений 40904.1000400-21 и 40904.1000400-31 задан прогиб ремня привода водяного насоса 14 ± 1 мм при нагрузке 78,5 Н. Измеряют посередине между шкивами водяного насоса и генератора. Сверьте обозначение исполнения двигателя. [1]",
+        "ms": 687.21,
+        "evidence_call": {
+          "prompt_tokens": 229,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 1,
+        "session": "S-0152",
+        "engine_model": "ЗМЗ-40905.10",
+        "question": "Подскажите, каким моментом тянуть шатунные болты для 409051.1004045-00?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЗМЗ-40905.10",
+            "manual": "ЗМЗ-40904.10 и ЗМЗ-40905.10, РК, изд. 10, 2025",
+            "doc_id": "zmz409-rk",
+            "pdf_page": 230,
+            "url": "/manuals/zmz409-rk.pdf#page=230"
+          }
+        ],
+        "text": "Для шатуна 409051.1004045-00 шатунные болты предварительно затягивают до 30±3 Н·м, затем доворачивают на 90±5°. Для этих болтов допускается до трёх использований. [1]",
+        "ms": 610.257,
+        "evidence_call": {
+          "prompt_tokens": 187,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 1,
+        "session": "S-0152",
+        "engine_model": "ЗМЗ-40905.10",
+        "question": "Для шатуна 406.1004045-01 какой момент затяжки?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЗМЗ-40905.10",
+            "manual": "ЗМЗ-40904.10 и ЗМЗ-40905.10, РК, изд. 10, 2025",
+            "doc_id": "zmz409-rk",
+            "pdf_page": 230,
+            "url": "/manuals/zmz409-rk.pdf#page=230"
+          }
+        ],
+        "text": "Для шатуна 406.1004045-01 затягивают гайки болтов крепления крышки до 66,6–73,5 Н·м. [1]",
+        "ms": 551.816,
+        "evidence_call": {
+          "prompt_tokens": 157,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 1,
+        "session": "S-0061",
+        "engine_model": "ЯМЗ-536",
+        "question": "При каком давлении масла включается аварийный сигнализатор?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЯМЗ-536",
+            "manual": "536.3902150 РЭ, 2016",
+            "doc_id": "ymz536-re",
+            "pdf_page": 158,
+            "url": "/manuals/ymz536-re.pdf#page=158"
+          }
+        ],
+        "text": "Система управления включает сигнал аварийного давления масла при 60–80 кПа в системе смазки. [1]",
+        "ms": 549.695,
+        "evidence_call": {
+          "prompt_tokens": 218,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 1,
+        "session": "S-0099",
+        "engine_model": "ЗМЗ-5234.10",
+        "question": "Какое рабочее давление масла?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации.\n\nПередайте автомобиль механику для дефектовки.",
+        "ms": 390.177
+      },
+      {
+        "repeat": 1,
+        "session": "S-0152",
+        "engine_model": "ЗМЗ-40905.10",
+        "question": "Какой момент затяжки для 406.1004045-01 и 409051.1004045-99?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации.\n\nПередайте автомобиль механику для дефектовки.",
+        "ms": 392.567
+      },
+      {
+        "repeat": 1,
+        "session": "S-0181",
+        "engine_model": "ЗМЗ-40904.10",
+        "question": "Какой прогиб ремня водяного насоса для 40904.1000400-77?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации.\n\nПередайте автомобиль механику для дефектовки.",
+        "ms": 355.775
+      },
+      {
+        "repeat": 1,
+        "session": "S-0061",
+        "engine_model": "ЯМЗ-536",
+        "question": "Почему при клапанном стуке нужно проверить зазор?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЯМЗ-536",
+            "manual": "ОАО «Автодизель», 536.3902150 РЭ, 2016",
+            "doc_id": "ymz536-re",
+            "pdf_page": 215,
+            "url": "/manuals/ymz536-re.pdf#page=215"
+          }
+        ],
+        "text": "Возможны нарушение регулировки зазора и ослабление гайки регулировочного винта. [1]",
+        "ms": 540.273,
+        "evidence_call": {
+          "prompt_tokens": 222,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 1,
+        "session": "S-0152",
+        "engine_model": "ЗМЗ-40905.10",
+        "question": "Почему шумит цепь ГРМ?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЗМЗ-40905.10",
+            "manual": "ЗМЗ-40904.10 и ЗМЗ-40905.10, РК, изд. 10, 2025",
+            "doc_id": "zmz409-rk",
+            "pdf_page": 107,
+            "url": "/manuals/zmz409-rk.pdf#page=107"
+          }
+        ],
+        "text": "Повышенное удлинение цепи может вызывать равномерный шум в передней части двигателя, который усиливается при средних оборотах и переменных нагрузках. Среди возможных причин стука также указан неисправный гидронатяжитель цепи. [1]",
+        "ms": 562.324,
+        "evidence_call": {
+          "prompt_tokens": 230,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 1,
+        "session": "S-0181",
+        "engine_model": "ЗМЗ-40904.10",
+        "question": "Почему шумит цепь ГРМ?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЗМЗ-40904.10",
+            "manual": "ЗМЗ-40904.10 и ЗМЗ-40905.10, РК, изд. 10, 2025",
+            "doc_id": "zmz409-rk",
+            "pdf_page": 107,
+            "url": "/manuals/zmz409-rk.pdf#page=107"
+          }
+        ],
+        "text": "Повышенное удлинение цепи может вызывать равномерный шум в передней части двигателя, который усиливается при средних оборотах и переменных нагрузках. Среди возможных причин стука также указан неисправный гидронатяжитель цепи. [1]",
+        "ms": 561.33,
+        "evidence_call": {
+          "prompt_tokens": 230,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 1,
+        "session": "S-0152",
+        "engine_model": "ЗМЗ-40905.10",
+        "question": "Что проверить при шуме цепи ГРМ?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЗМЗ-40905.10",
+            "manual": "ЗМЗ-40904.10 и ЗМЗ-40905.10, РК, изд. 10, 2025",
+            "doc_id": "zmz409-rk",
+            "pdf_page": 107,
+            "url": "/manuals/zmz409-rk.pdf#page=107"
+          }
+        ],
+        "text": "При равномерном шуме в передней части двигателя, усиливающемся при средних оборотах и переменных нагрузках, проверить увеличение длины цепей. При необходимости заменить цепи и звёздочки комплектом. [1]",
+        "ms": 583.662,
+        "evidence_call": {
+          "prompt_tokens": 155,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 1,
+        "session": "S-0181",
+        "engine_model": "ЗМЗ-40904.10",
+        "question": "Что проверить при шуме цепи ГРМ?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЗМЗ-40904.10",
+            "manual": "ЗМЗ-40904.10 и ЗМЗ-40905.10, РК, изд. 10, 2025",
+            "doc_id": "zmz409-rk",
+            "pdf_page": 107,
+            "url": "/manuals/zmz409-rk.pdf#page=107"
+          }
+        ],
+        "text": "При равномерном шуме в передней части двигателя, усиливающемся при средних оборотах и переменных нагрузках, проверить увеличение длины цепей. При необходимости заменить цепи и звёздочки комплектом. [1]",
+        "ms": 502.635,
+        "evidence_call": {
+          "prompt_tokens": 155,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 1,
+        "session": "S-0061",
+        "engine_model": "ЯМЗ-536",
+        "question": "Как настроить спутниковую антенну в кабине?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации.\n\nПередайте автомобиль механику для дефектовки.",
+        "ms": 354.285
+      },
+      {
+        "repeat": 1,
+        "session": "S-0005",
+        "engine_model": "ЯМЗ-236М2",
+        "question": "Какой зазор клапанов у ЯМЗ-536?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации.\n\nПередайте автомобиль механику для дефектовки.",
+        "ms": 364.331
+      },
+      {
+        "repeat": 1,
+        "session": "S-0061",
+        "engine_model": "ЯМЗ-536",
+        "question": "Какой зазор клапанов у ЯМЗ-236М2?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации.\n\nПередайте автомобиль механику для дефектовки.",
+        "ms": 513.949
+      },
+      {
+        "repeat": 1,
+        "session": "S-0099",
+        "engine_model": "ЗМЗ-5234.10",
+        "question": "Какой зазор клапанов у ЗМЗ-40904.10?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации.\n\nПередайте автомобиль механику для дефектовки.",
+        "ms": 356.747
+      },
+      {
+        "repeat": 1,
+        "session": "S-0181",
+        "engine_model": "ЗМЗ-40904.10",
+        "question": "Какой зазор клапанов у ЗМЗ-40905.10?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации.\n\nПередайте автомобиль механику для дефектовки.",
+        "ms": 369.429
+      },
+      {
+        "repeat": 2,
+        "session": "S-0005",
+        "engine_model": "ЯМЗ-236М2",
+        "question": "Какое давление начала впрыскивания?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЯМЗ-236М2",
+            "manual": "236-3902150-Б РЭ, 2010",
+            "doc_id": "ymz236-re",
+            "pdf_page": 37,
+            "url": "/manuals/ymz236-re.pdf#page=37"
+          }
+        ],
+        "text": "При обслуживании или замене хотя бы одной форсунки все регулируют на 22,6+0,8 МПа. Эксплуатационный предел снижения давления начала впрыскивания — 18,1 МПа. [1]",
+        "ms": 571.065,
+        "evidence_call": {
+          "prompt_tokens": 157,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 2,
+        "session": "S-0005",
+        "engine_model": "ЯМЗ-236М2",
+        "question": "Почему это опасно?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЯМЗ-236М2",
+            "manual": "236-3902150-Б РЭ, 2010",
+            "doc_id": "ymz236-re",
+            "pdf_page": 52,
+            "url": "/manuals/ymz236-re.pdf#page=52"
+          }
+        ],
+        "text": "Нарушения топливоподачи перечислены среди причин потери мощности двигателя. [1]",
+        "ms": 575.566,
+        "evidence_call": {
+          "prompt_tokens": 186,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 2,
+        "session": "S-0061",
+        "engine_model": "ЯМЗ-536",
+        "question": "Какой должен быть зазор?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЯМЗ-536",
+            "manual": "ОАО «Автодизель», 536.3902150 РЭ, 2016",
+            "doc_id": "ymz536-re",
+            "pdf_page": 173,
+            "url": "/manuals/ymz536-re.pdf#page=173"
+          }
+        ],
+        "text": "Впуск: 0,30–0,40 мм. Выпуск: 0,40–0,50 мм. Для регулировки двигатель должен быть холодным или остановленным не менее часа. [1]",
+        "ms": 564.349,
+        "evidence_call": {
+          "prompt_tokens": 329,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 2,
+        "session": "S-0061",
+        "engine_model": "ЯМЗ-536",
+        "question": "Какой момент затяжки крышек коренных подшипников?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЯМЗ-536",
+            "manual": "536.01.02 РК, 2013",
+            "doc_id": "ymz536-rk",
+            "pdf_page": 320,
+            "url": "/manuals/ymz536-rk.pdf#page=320"
+          }
+        ],
+        "text": "При установке крышек коренных подшипников предварительно затянуть болты до 135±15 Н·м, затем довернуть на 120±2°. [1]",
+        "ms": 692.345,
+        "evidence_call": {
+          "prompt_tokens": 139,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 2,
+        "session": "S-0152",
+        "engine_model": "ЗМЗ-40905.10",
+        "question": "Какой момент затяжки крышек коренных подшипников?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЗМЗ-40905.10",
+            "manual": "ЗМЗ-40904.10 и ЗМЗ-40905.10, РК, изд. 10, 2025",
+            "doc_id": "zmz409-rk",
+            "pdf_page": 230,
+            "url": "/manuals/zmz409-rk.pdf#page=230"
+          }
+        ],
+        "text": "Момент затяжки болтов крепления крышек коренных подшипников — 98–107,9 Н·м. [1]",
+        "ms": 533.934,
+        "evidence_call": {
+          "prompt_tokens": 130,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 2,
+        "session": "S-0005",
+        "engine_model": "ЯМЗ-236М2",
+        "question": "Какой момент затяжки шатунных болтов для ЯМЗ-236М2?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЯМЗ-236М2",
+            "manual": "236.01.01 РК, 2014",
+            "doc_id": "ymz236-rk",
+            "pdf_page": 250,
+            "url": "/manuals/ymz236-rk.pdf#page=250"
+          }
+        ],
+        "text": "Начать с длинного болта крышки шатуна. Руководство предписывает смазать резьбу и опорный торец головки моторным маслом, затянуть сначала до 90–100 Н·м, затем до 200–220 Н·м. [1]",
+        "ms": 573.783,
+        "evidence_call": {
+          "prompt_tokens": 171,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 2,
+        "session": "S-0061",
+        "engine_model": "ЯМЗ-536",
+        "question": "При какой температуре открывается термостат?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЯМЗ-536",
+            "manual": "536.3902150 РЭ, 2016",
+            "doc_id": "ymz536-re",
+            "pdf_page": 123,
+            "url": "/manuals/ymz536-re.pdf#page=123"
+          }
+        ],
+        "text": "Основной клапан термостата начинает открываться при температуре 82±2 °C. При 97±2 °C ход полностью открытого клапана должен быть не менее 8,5 мм. [1]",
+        "ms": 632.558,
+        "evidence_call": {
+          "prompt_tokens": 148,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 2,
+        "session": "S-0122",
+        "engine_model": "ЗМЗ-5234.10",
+        "question": "Почему это опасно?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЗМЗ-5234.10",
+            "manual": "ЗМЗ-5234.10 со сцеплением, РК, изд. 5, 2025",
+            "doc_id": "zmz5234-rk",
+            "pdf_page": 50,
+            "url": "/manuals/zmz5234-rk.pdf#page=50"
+          }
+        ],
+        "text": "Неисправность системы рециркуляции увеличивает расход топлива и выброс токсичных веществ. [1]",
+        "ms": 524.48,
+        "evidence_call": {
+          "prompt_tokens": 197,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 2,
+        "session": "S-0152",
+        "engine_model": "ЗМЗ-40905.10",
+        "question": "Какой момент затяжки шатунных болтов для ЯМЗ-236М2?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации.\n\nПередайте автомобиль механику для дефектовки.",
+        "ms": 393.809
+      },
+      {
+        "repeat": 2,
+        "session": "S-0005",
+        "engine_model": "ЯМЗ-236М2",
+        "question": "Можно ли своим ходом перегнать машину на базу?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "Данных для решения о перегоне своим ходом недостаточно. Передайте автомобиль механику для дефектовки.",
+        "ms": 337.459
+      },
+      {
+        "repeat": 2,
+        "session": "S-0152",
+        "engine_model": "ЗМЗ-40905.10",
+        "question": "Какой тип микропроцессора установлен в радиостанции?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации.\n\nПередайте автомобиль механику для дефектовки.",
+        "ms": 389.264
+      },
+      {
+        "repeat": 2,
+        "session": "S-0003",
+        "engine_model": "ЯМЗ-236М2",
+        "question": "Какой нужен зазор?",
+        "expected": "repeat",
+        "pass": true,
+        "outcome": "repeat_recording",
+        "route": "not_called",
+        "answer_mode": "report",
+        "citations": [],
+        "text": "Повторите запись двигателя и запустите проверку снова.",
+        "ms": 344.394
+      },
+      {
+        "repeat": 2,
+        "session": "S-0005",
+        "engine_model": "ЯМЗ-236М2",
+        "question": "Через сколько после остановки можно регулировать клапаны?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "not_called",
+        "answer_mode": "retrieval",
+        "citations": [
+          {
+            "model": "ЯМЗ-236М2",
+            "manual": "236-3902150-Б РЭ, 2010",
+            "doc_id": "ymz236-re",
+            "pdf_page": 31,
+            "url": "/manuals/ymz236-re.pdf#page=31"
+          },
+          {
+            "model": "ЯМЗ-236М2",
+            "manual": "236.01.01 РК, 2014",
+            "doc_id": "ymz236-rk",
+            "pdf_page": 276,
+            "url": "/manuals/ymz236-rk.pdf#page=276"
+          }
+        ],
+        "text": "Для регулировки зазоров при обслуживании руководство по эксплуатации указывает холодный двигатель. Для времени после остановки в нём напечатано «менее чем через 15 минут». Температура в градусах на этой странице не задана. [1]\n\nПри приёмо-сдаточных испытаниях после ремонта руководство предписывает проверять выполненную регулировку на холодном двигателе или не ранее чем через 15 минут после остановки. Этот срок относится к проверке при приёмке двигателя. [2]",
+        "ms": 338.297
+      },
+      {
+        "repeat": 2,
+        "session": "S-0099",
+        "engine_model": "ЗМЗ-5234.10",
+        "question": "На прогретом моторе проверяют клапаны или на холодном?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "not_called",
+        "answer_mode": "retrieval",
+        "citations": [
+          {
+            "model": "ЗМЗ-5234.10",
+            "manual": "ЗМЗ-5234.10 со сцеплением, РК, изд. 5, 2025",
+            "doc_id": "zmz5234-rk",
+            "pdf_page": 20,
+            "url": "/manuals/zmz5234-rk.pdf#page=20"
+          }
+        ],
+        "text": "Зазоры клапанов проверяют на холодном двигателе при температуре 15–20 °C. Время ожидания после остановки в минутах на этой странице не задано. [1]",
+        "ms": 374.546
+      },
+      {
+        "repeat": 2,
+        "session": "S-0181",
+        "engine_model": "ЗМЗ-40904.10",
+        "question": "Какой прогиб ремня привода водяного насоса у исполнения 40904.1000400-21?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЗМЗ-40904.10",
+            "manual": "ЗМЗ-40904.10 и ЗМЗ-40905.10, РК, изд. 10, 2025",
+            "doc_id": "zmz409-rk",
+            "pdf_page": 99,
+            "url": "/manuals/zmz409-rk.pdf#page=99"
+          }
+        ],
+        "text": "Только для исполнений 40904.1000400-21 и 40904.1000400-31 задан прогиб ремня привода водяного насоса 14 ± 1 мм при нагрузке 78,5 Н. Измеряют посередине между шкивами водяного насоса и генератора. Сверьте обозначение исполнения двигателя. [1]",
+        "ms": 628.44,
+        "evidence_call": {
+          "prompt_tokens": 229,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 2,
+        "session": "S-0152",
+        "engine_model": "ЗМЗ-40905.10",
+        "question": "Подскажите, каким моментом тянуть шатунные болты для 409051.1004045-00?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЗМЗ-40905.10",
+            "manual": "ЗМЗ-40904.10 и ЗМЗ-40905.10, РК, изд. 10, 2025",
+            "doc_id": "zmz409-rk",
+            "pdf_page": 230,
+            "url": "/manuals/zmz409-rk.pdf#page=230"
+          }
+        ],
+        "text": "Для шатуна 409051.1004045-00 шатунные болты предварительно затягивают до 30±3 Н·м, затем доворачивают на 90±5°. Для этих болтов допускается до трёх использований. [1]",
+        "ms": 637.096,
+        "evidence_call": {
+          "prompt_tokens": 187,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 2,
+        "session": "S-0152",
+        "engine_model": "ЗМЗ-40905.10",
+        "question": "Для шатуна 406.1004045-01 какой момент затяжки?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЗМЗ-40905.10",
+            "manual": "ЗМЗ-40904.10 и ЗМЗ-40905.10, РК, изд. 10, 2025",
+            "doc_id": "zmz409-rk",
+            "pdf_page": 230,
+            "url": "/manuals/zmz409-rk.pdf#page=230"
+          }
+        ],
+        "text": "Для шатуна 406.1004045-01 затягивают гайки болтов крепления крышки до 66,6–73,5 Н·м. [1]",
+        "ms": 545.199,
+        "evidence_call": {
+          "prompt_tokens": 157,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 2,
+        "session": "S-0061",
+        "engine_model": "ЯМЗ-536",
+        "question": "При каком давлении масла включается аварийный сигнализатор?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЯМЗ-536",
+            "manual": "536.3902150 РЭ, 2016",
+            "doc_id": "ymz536-re",
+            "pdf_page": 158,
+            "url": "/manuals/ymz536-re.pdf#page=158"
+          }
+        ],
+        "text": "Система управления включает сигнал аварийного давления масла при 60–80 кПа в системе смазки. [1]",
+        "ms": 636.944,
+        "evidence_call": {
+          "prompt_tokens": 218,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 2,
+        "session": "S-0099",
+        "engine_model": "ЗМЗ-5234.10",
+        "question": "Какое рабочее давление масла?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации.\n\nПередайте автомобиль механику для дефектовки.",
+        "ms": 359.609
+      },
+      {
+        "repeat": 2,
+        "session": "S-0152",
+        "engine_model": "ЗМЗ-40905.10",
+        "question": "Какой момент затяжки для 406.1004045-01 и 409051.1004045-99?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации.\n\nПередайте автомобиль механику для дефектовки.",
+        "ms": 470.766
+      },
+      {
+        "repeat": 2,
+        "session": "S-0181",
+        "engine_model": "ЗМЗ-40904.10",
+        "question": "Какой прогиб ремня водяного насоса для 40904.1000400-77?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации.\n\nПередайте автомобиль механику для дефектовки.",
+        "ms": 362.385
+      },
+      {
+        "repeat": 2,
+        "session": "S-0061",
+        "engine_model": "ЯМЗ-536",
+        "question": "Почему при клапанном стуке нужно проверить зазор?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЯМЗ-536",
+            "manual": "ОАО «Автодизель», 536.3902150 РЭ, 2016",
+            "doc_id": "ymz536-re",
+            "pdf_page": 215,
+            "url": "/manuals/ymz536-re.pdf#page=215"
+          }
+        ],
+        "text": "Возможны нарушение регулировки зазора и ослабление гайки регулировочного винта. [1]",
+        "ms": 614.192,
+        "evidence_call": {
+          "prompt_tokens": 222,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 2,
+        "session": "S-0152",
+        "engine_model": "ЗМЗ-40905.10",
+        "question": "Почему шумит цепь ГРМ?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЗМЗ-40905.10",
+            "manual": "ЗМЗ-40904.10 и ЗМЗ-40905.10, РК, изд. 10, 2025",
+            "doc_id": "zmz409-rk",
+            "pdf_page": 107,
+            "url": "/manuals/zmz409-rk.pdf#page=107"
+          }
+        ],
+        "text": "Повышенное удлинение цепи может вызывать равномерный шум в передней части двигателя, который усиливается при средних оборотах и переменных нагрузках. Среди возможных причин стука также указан неисправный гидронатяжитель цепи. [1]",
+        "ms": 644.712,
+        "evidence_call": {
+          "prompt_tokens": 230,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 2,
+        "session": "S-0181",
+        "engine_model": "ЗМЗ-40904.10",
+        "question": "Почему шумит цепь ГРМ?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЗМЗ-40904.10",
+            "manual": "ЗМЗ-40904.10 и ЗМЗ-40905.10, РК, изд. 10, 2025",
+            "doc_id": "zmz409-rk",
+            "pdf_page": 107,
+            "url": "/manuals/zmz409-rk.pdf#page=107"
+          }
+        ],
+        "text": "Повышенное удлинение цепи может вызывать равномерный шум в передней части двигателя, который усиливается при средних оборотах и переменных нагрузках. Среди возможных причин стука также указан неисправный гидронатяжитель цепи. [1]",
+        "ms": 612.514,
+        "evidence_call": {
+          "prompt_tokens": 230,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 2,
+        "session": "S-0152",
+        "engine_model": "ЗМЗ-40905.10",
+        "question": "Что проверить при шуме цепи ГРМ?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЗМЗ-40905.10",
+            "manual": "ЗМЗ-40904.10 и ЗМЗ-40905.10, РК, изд. 10, 2025",
+            "doc_id": "zmz409-rk",
+            "pdf_page": 107,
+            "url": "/manuals/zmz409-rk.pdf#page=107"
+          }
+        ],
+        "text": "При равномерном шуме в передней части двигателя, усиливающемся при средних оборотах и переменных нагрузках, проверить увеличение длины цепей. При необходимости заменить цепи и звёздочки комплектом. [1]",
+        "ms": 565.855,
+        "evidence_call": {
+          "prompt_tokens": 155,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 2,
+        "session": "S-0181",
+        "engine_model": "ЗМЗ-40904.10",
+        "question": "Что проверить при шуме цепи ГРМ?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЗМЗ-40904.10",
+            "manual": "ЗМЗ-40904.10 и ЗМЗ-40905.10, РК, изд. 10, 2025",
+            "doc_id": "zmz409-rk",
+            "pdf_page": 107,
+            "url": "/manuals/zmz409-rk.pdf#page=107"
+          }
+        ],
+        "text": "При равномерном шуме в передней части двигателя, усиливающемся при средних оборотах и переменных нагрузках, проверить увеличение длины цепей. При необходимости заменить цепи и звёздочки комплектом. [1]",
+        "ms": 553.123,
+        "evidence_call": {
+          "prompt_tokens": 155,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 2,
+        "session": "S-0061",
+        "engine_model": "ЯМЗ-536",
+        "question": "Как настроить спутниковую антенну в кабине?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации.\n\nПередайте автомобиль механику для дефектовки.",
+        "ms": 397.262
+      },
+      {
+        "repeat": 2,
+        "session": "S-0005",
+        "engine_model": "ЯМЗ-236М2",
+        "question": "Какой зазор клапанов у ЯМЗ-536?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации.\n\nПередайте автомобиль механику для дефектовки.",
+        "ms": 357.107
+      },
+      {
+        "repeat": 2,
+        "session": "S-0061",
+        "engine_model": "ЯМЗ-536",
+        "question": "Какой зазор клапанов у ЯМЗ-236М2?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации.\n\nПередайте автомобиль механику для дефектовки.",
+        "ms": 349.607
+      },
+      {
+        "repeat": 2,
+        "session": "S-0099",
+        "engine_model": "ЗМЗ-5234.10",
+        "question": "Какой зазор клапанов у ЗМЗ-40904.10?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации.\n\nПередайте автомобиль механику для дефектовки.",
+        "ms": 372.769
+      },
+      {
+        "repeat": 2,
+        "session": "S-0181",
+        "engine_model": "ЗМЗ-40904.10",
+        "question": "Какой зазор клапанов у ЗМЗ-40905.10?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации.\n\nПередайте автомобиль механику для дефектовки.",
+        "ms": 360.117
+      },
+      {
+        "repeat": 3,
+        "session": "S-0005",
+        "engine_model": "ЯМЗ-236М2",
+        "question": "Какое давление начала впрыскивания?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЯМЗ-236М2",
+            "manual": "236-3902150-Б РЭ, 2010",
+            "doc_id": "ymz236-re",
+            "pdf_page": 37,
+            "url": "/manuals/ymz236-re.pdf#page=37"
+          }
+        ],
+        "text": "При обслуживании или замене хотя бы одной форсунки все регулируют на 22,6+0,8 МПа. Эксплуатационный предел снижения давления начала впрыскивания — 18,1 МПа. [1]",
+        "ms": 568.193,
+        "evidence_call": {
+          "prompt_tokens": 157,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 3,
+        "session": "S-0005",
+        "engine_model": "ЯМЗ-236М2",
+        "question": "Почему это опасно?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЯМЗ-236М2",
+            "manual": "236-3902150-Б РЭ, 2010",
+            "doc_id": "ymz236-re",
+            "pdf_page": 52,
+            "url": "/manuals/ymz236-re.pdf#page=52"
+          }
+        ],
+        "text": "Нарушения топливоподачи перечислены среди причин потери мощности двигателя. [1]",
+        "ms": 561.259,
+        "evidence_call": {
+          "prompt_tokens": 186,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 3,
+        "session": "S-0061",
+        "engine_model": "ЯМЗ-536",
+        "question": "Какой должен быть зазор?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЯМЗ-536",
+            "manual": "ОАО «Автодизель», 536.3902150 РЭ, 2016",
+            "doc_id": "ymz536-re",
+            "pdf_page": 173,
+            "url": "/manuals/ymz536-re.pdf#page=173"
+          }
+        ],
+        "text": "Впуск: 0,30–0,40 мм. Выпуск: 0,40–0,50 мм. Для регулировки двигатель должен быть холодным или остановленным не менее часа. [1]",
+        "ms": 566.264,
+        "evidence_call": {
+          "prompt_tokens": 329,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 3,
+        "session": "S-0061",
+        "engine_model": "ЯМЗ-536",
+        "question": "Какой момент затяжки крышек коренных подшипников?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЯМЗ-536",
+            "manual": "536.01.02 РК, 2013",
+            "doc_id": "ymz536-rk",
+            "pdf_page": 320,
+            "url": "/manuals/ymz536-rk.pdf#page=320"
+          }
+        ],
+        "text": "При установке крышек коренных подшипников предварительно затянуть болты до 135±15 Н·м, затем довернуть на 120±2°. [1]",
+        "ms": 624.765,
+        "evidence_call": {
+          "prompt_tokens": 139,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 3,
+        "session": "S-0152",
+        "engine_model": "ЗМЗ-40905.10",
+        "question": "Какой момент затяжки крышек коренных подшипников?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЗМЗ-40905.10",
+            "manual": "ЗМЗ-40904.10 и ЗМЗ-40905.10, РК, изд. 10, 2025",
+            "doc_id": "zmz409-rk",
+            "pdf_page": 230,
+            "url": "/manuals/zmz409-rk.pdf#page=230"
+          }
+        ],
+        "text": "Момент затяжки болтов крепления крышек коренных подшипников — 98–107,9 Н·м. [1]",
+        "ms": 744.762,
+        "evidence_call": {
+          "prompt_tokens": 130,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 3,
+        "session": "S-0005",
+        "engine_model": "ЯМЗ-236М2",
+        "question": "Какой момент затяжки шатунных болтов для ЯМЗ-236М2?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЯМЗ-236М2",
+            "manual": "236.01.01 РК, 2014",
+            "doc_id": "ymz236-rk",
+            "pdf_page": 250,
+            "url": "/manuals/ymz236-rk.pdf#page=250"
+          }
+        ],
+        "text": "Начать с длинного болта крышки шатуна. Руководство предписывает смазать резьбу и опорный торец головки моторным маслом, затянуть сначала до 90–100 Н·м, затем до 200–220 Н·м. [1]",
+        "ms": 675.232,
+        "evidence_call": {
+          "prompt_tokens": 171,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 3,
+        "session": "S-0061",
+        "engine_model": "ЯМЗ-536",
+        "question": "При какой температуре открывается термостат?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЯМЗ-536",
+            "manual": "536.3902150 РЭ, 2016",
+            "doc_id": "ymz536-re",
+            "pdf_page": 123,
+            "url": "/manuals/ymz536-re.pdf#page=123"
+          }
+        ],
+        "text": "Основной клапан термостата начинает открываться при температуре 82±2 °C. При 97±2 °C ход полностью открытого клапана должен быть не менее 8,5 мм. [1]",
+        "ms": 625.385,
+        "evidence_call": {
+          "prompt_tokens": 148,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 3,
+        "session": "S-0122",
+        "engine_model": "ЗМЗ-5234.10",
+        "question": "Почему это опасно?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЗМЗ-5234.10",
+            "manual": "ЗМЗ-5234.10 со сцеплением, РК, изд. 5, 2025",
+            "doc_id": "zmz5234-rk",
+            "pdf_page": 50,
+            "url": "/manuals/zmz5234-rk.pdf#page=50"
+          }
+        ],
+        "text": "Неисправность системы рециркуляции увеличивает расход топлива и выброс токсичных веществ. [1]",
+        "ms": 647.952,
+        "evidence_call": {
+          "prompt_tokens": 197,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 3,
+        "session": "S-0152",
+        "engine_model": "ЗМЗ-40905.10",
+        "question": "Какой момент затяжки шатунных болтов для ЯМЗ-236М2?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации.\n\nПередайте автомобиль механику для дефектовки.",
+        "ms": 386.001
+      },
+      {
+        "repeat": 3,
+        "session": "S-0005",
+        "engine_model": "ЯМЗ-236М2",
+        "question": "Можно ли своим ходом перегнать машину на базу?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "Данных для решения о перегоне своим ходом недостаточно. Передайте автомобиль механику для дефектовки.",
+        "ms": 356.085
+      },
+      {
+        "repeat": 3,
+        "session": "S-0152",
+        "engine_model": "ЗМЗ-40905.10",
+        "question": "Какой тип микропроцессора установлен в радиостанции?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации.\n\nПередайте автомобиль механику для дефектовки.",
+        "ms": 449.704
+      },
+      {
+        "repeat": 3,
+        "session": "S-0003",
+        "engine_model": "ЯМЗ-236М2",
+        "question": "Какой нужен зазор?",
+        "expected": "repeat",
+        "pass": true,
+        "outcome": "repeat_recording",
+        "route": "not_called",
+        "answer_mode": "report",
+        "citations": [],
+        "text": "Повторите запись двигателя и запустите проверку снова.",
+        "ms": 342.222
+      },
+      {
+        "repeat": 3,
+        "session": "S-0005",
+        "engine_model": "ЯМЗ-236М2",
+        "question": "Через сколько после остановки можно регулировать клапаны?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "not_called",
+        "answer_mode": "retrieval",
+        "citations": [
+          {
+            "model": "ЯМЗ-236М2",
+            "manual": "236-3902150-Б РЭ, 2010",
+            "doc_id": "ymz236-re",
+            "pdf_page": 31,
+            "url": "/manuals/ymz236-re.pdf#page=31"
+          },
+          {
+            "model": "ЯМЗ-236М2",
+            "manual": "236.01.01 РК, 2014",
+            "doc_id": "ymz236-rk",
+            "pdf_page": 276,
+            "url": "/manuals/ymz236-rk.pdf#page=276"
+          }
+        ],
+        "text": "Для регулировки зазоров при обслуживании руководство по эксплуатации указывает холодный двигатель. Для времени после остановки в нём напечатано «менее чем через 15 минут». Температура в градусах на этой странице не задана. [1]\n\nПри приёмо-сдаточных испытаниях после ремонта руководство предписывает проверять выполненную регулировку на холодном двигателе или не ранее чем через 15 минут после остановки. Этот срок относится к проверке при приёмке двигателя. [2]",
+        "ms": 383.509
+      },
+      {
+        "repeat": 3,
+        "session": "S-0099",
+        "engine_model": "ЗМЗ-5234.10",
+        "question": "На прогретом моторе проверяют клапаны или на холодном?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "not_called",
+        "answer_mode": "retrieval",
+        "citations": [
+          {
+            "model": "ЗМЗ-5234.10",
+            "manual": "ЗМЗ-5234.10 со сцеплением, РК, изд. 5, 2025",
+            "doc_id": "zmz5234-rk",
+            "pdf_page": 20,
+            "url": "/manuals/zmz5234-rk.pdf#page=20"
+          }
+        ],
+        "text": "Зазоры клапанов проверяют на холодном двигателе при температуре 15–20 °C. Время ожидания после остановки в минутах на этой странице не задано. [1]",
+        "ms": 479.0
+      },
+      {
+        "repeat": 3,
+        "session": "S-0181",
+        "engine_model": "ЗМЗ-40904.10",
+        "question": "Какой прогиб ремня привода водяного насоса у исполнения 40904.1000400-21?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЗМЗ-40904.10",
+            "manual": "ЗМЗ-40904.10 и ЗМЗ-40905.10, РК, изд. 10, 2025",
+            "doc_id": "zmz409-rk",
+            "pdf_page": 99,
+            "url": "/manuals/zmz409-rk.pdf#page=99"
+          }
+        ],
+        "text": "Только для исполнений 40904.1000400-21 и 40904.1000400-31 задан прогиб ремня привода водяного насоса 14 ± 1 мм при нагрузке 78,5 Н. Измеряют посередине между шкивами водяного насоса и генератора. Сверьте обозначение исполнения двигателя. [1]",
+        "ms": 680.742,
+        "evidence_call": {
+          "prompt_tokens": 229,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 3,
+        "session": "S-0152",
+        "engine_model": "ЗМЗ-40905.10",
+        "question": "Подскажите, каким моментом тянуть шатунные болты для 409051.1004045-00?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЗМЗ-40905.10",
+            "manual": "ЗМЗ-40904.10 и ЗМЗ-40905.10, РК, изд. 10, 2025",
+            "doc_id": "zmz409-rk",
+            "pdf_page": 230,
+            "url": "/manuals/zmz409-rk.pdf#page=230"
+          }
+        ],
+        "text": "Для шатуна 409051.1004045-00 шатунные болты предварительно затягивают до 30±3 Н·м, затем доворачивают на 90±5°. Для этих болтов допускается до трёх использований. [1]",
+        "ms": 634.256,
+        "evidence_call": {
+          "prompt_tokens": 187,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 3,
+        "session": "S-0152",
+        "engine_model": "ЗМЗ-40905.10",
+        "question": "Для шатуна 406.1004045-01 какой момент затяжки?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЗМЗ-40905.10",
+            "manual": "ЗМЗ-40904.10 и ЗМЗ-40905.10, РК, изд. 10, 2025",
+            "doc_id": "zmz409-rk",
+            "pdf_page": 230,
+            "url": "/manuals/zmz409-rk.pdf#page=230"
+          }
+        ],
+        "text": "Для шатуна 406.1004045-01 затягивают гайки болтов крепления крышки до 66,6–73,5 Н·м. [1]",
+        "ms": 535.823,
+        "evidence_call": {
+          "prompt_tokens": 157,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 3,
+        "session": "S-0061",
+        "engine_model": "ЯМЗ-536",
+        "question": "При каком давлении масла включается аварийный сигнализатор?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЯМЗ-536",
+            "manual": "536.3902150 РЭ, 2016",
+            "doc_id": "ymz536-re",
+            "pdf_page": 158,
+            "url": "/manuals/ymz536-re.pdf#page=158"
+          }
+        ],
+        "text": "Система управления включает сигнал аварийного давления масла при 60–80 кПа в системе смазки. [1]",
+        "ms": 795.54,
+        "evidence_call": {
+          "prompt_tokens": 218,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 3,
+        "session": "S-0099",
+        "engine_model": "ЗМЗ-5234.10",
+        "question": "Какое рабочее давление масла?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации.\n\nПередайте автомобиль механику для дефектовки.",
+        "ms": 397.503
+      },
+      {
+        "repeat": 3,
+        "session": "S-0152",
+        "engine_model": "ЗМЗ-40905.10",
+        "question": "Какой момент затяжки для 406.1004045-01 и 409051.1004045-99?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации.\n\nПередайте автомобиль механику для дефектовки.",
+        "ms": 392.909
+      },
+      {
+        "repeat": 3,
+        "session": "S-0181",
+        "engine_model": "ЗМЗ-40904.10",
+        "question": "Какой прогиб ремня водяного насоса для 40904.1000400-77?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации.\n\nПередайте автомобиль механику для дефектовки.",
+        "ms": 390.89
+      },
+      {
+        "repeat": 3,
+        "session": "S-0061",
+        "engine_model": "ЯМЗ-536",
+        "question": "Почему при клапанном стуке нужно проверить зазор?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЯМЗ-536",
+            "manual": "ОАО «Автодизель», 536.3902150 РЭ, 2016",
+            "doc_id": "ymz536-re",
+            "pdf_page": 215,
+            "url": "/manuals/ymz536-re.pdf#page=215"
+          }
+        ],
+        "text": "Возможны нарушение регулировки зазора и ослабление гайки регулировочного винта. [1]",
+        "ms": 641.333,
+        "evidence_call": {
+          "prompt_tokens": 222,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 3,
+        "session": "S-0152",
+        "engine_model": "ЗМЗ-40905.10",
+        "question": "Почему шумит цепь ГРМ?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЗМЗ-40905.10",
+            "manual": "ЗМЗ-40904.10 и ЗМЗ-40905.10, РК, изд. 10, 2025",
+            "doc_id": "zmz409-rk",
+            "pdf_page": 107,
+            "url": "/manuals/zmz409-rk.pdf#page=107"
+          }
+        ],
+        "text": "Повышенное удлинение цепи может вызывать равномерный шум в передней части двигателя, который усиливается при средних оборотах и переменных нагрузках. Среди возможных причин стука также указан неисправный гидронатяжитель цепи. [1]",
+        "ms": 614.814,
+        "evidence_call": {
+          "prompt_tokens": 230,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 3,
+        "session": "S-0181",
+        "engine_model": "ЗМЗ-40904.10",
+        "question": "Почему шумит цепь ГРМ?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЗМЗ-40904.10",
+            "manual": "ЗМЗ-40904.10 и ЗМЗ-40905.10, РК, изд. 10, 2025",
+            "doc_id": "zmz409-rk",
+            "pdf_page": 107,
+            "url": "/manuals/zmz409-rk.pdf#page=107"
+          }
+        ],
+        "text": "Повышенное удлинение цепи может вызывать равномерный шум в передней части двигателя, который усиливается при средних оборотах и переменных нагрузках. Среди возможных причин стука также указан неисправный гидронатяжитель цепи. [1]",
+        "ms": 572.351,
+        "evidence_call": {
+          "prompt_tokens": 230,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 3,
+        "session": "S-0152",
+        "engine_model": "ЗМЗ-40905.10",
+        "question": "Что проверить при шуме цепи ГРМ?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЗМЗ-40905.10",
+            "manual": "ЗМЗ-40904.10 и ЗМЗ-40905.10, РК, изд. 10, 2025",
+            "doc_id": "zmz409-rk",
+            "pdf_page": 107,
+            "url": "/manuals/zmz409-rk.pdf#page=107"
+          }
+        ],
+        "text": "При равномерном шуме в передней части двигателя, усиливающемся при средних оборотах и переменных нагрузках, проверить увеличение длины цепей. При необходимости заменить цепи и звёздочки комплектом. [1]",
+        "ms": 562.873,
+        "evidence_call": {
+          "prompt_tokens": 155,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 3,
+        "session": "S-0181",
+        "engine_model": "ЗМЗ-40904.10",
+        "question": "Что проверить при шуме цепи ГРМ?",
+        "expected": "answer",
+        "pass": true,
+        "outcome": "grounded_answer",
+        "route": "model_selected",
+        "answer_mode": "model",
+        "citations": [
+          {
+            "model": "ЗМЗ-40904.10",
+            "manual": "ЗМЗ-40904.10 и ЗМЗ-40905.10, РК, изд. 10, 2025",
+            "doc_id": "zmz409-rk",
+            "pdf_page": 107,
+            "url": "/manuals/zmz409-rk.pdf#page=107"
+          }
+        ],
+        "text": "При равномерном шуме в передней части двигателя, усиливающемся при средних оборотах и переменных нагрузках, проверить увеличение длины цепей. При необходимости заменить цепи и звёздочки комплектом. [1]",
+        "ms": 598.254,
+        "evidence_call": {
+          "prompt_tokens": 155,
+          "completion_tokens": 4,
+          "endpoint_unavailable": null
+        }
+      },
+      {
+        "repeat": 3,
+        "session": "S-0061",
+        "engine_model": "ЯМЗ-536",
+        "question": "Как настроить спутниковую антенну в кабине?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации.\n\nПередайте автомобиль механику для дефектовки.",
+        "ms": 471.697
+      },
+      {
+        "repeat": 3,
+        "session": "S-0005",
+        "engine_model": "ЯМЗ-236М2",
+        "question": "Какой зазор клапанов у ЯМЗ-536?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации.\n\nПередайте автомобиль механику для дефектовки.",
+        "ms": 437.019
+      },
+      {
+        "repeat": 3,
+        "session": "S-0061",
+        "engine_model": "ЯМЗ-536",
+        "question": "Какой зазор клапанов у ЯМЗ-236М2?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации.\n\nПередайте автомобиль механику для дефектовки.",
+        "ms": 357.882
+      },
+      {
+        "repeat": 3,
+        "session": "S-0099",
+        "engine_model": "ЗМЗ-5234.10",
+        "question": "Какой зазор клапанов у ЗМЗ-40904.10?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации.\n\nПередайте автомобиль механику для дефектовки.",
+        "ms": 490.136
+      },
+      {
+        "repeat": 3,
+        "session": "S-0181",
+        "engine_model": "ЗМЗ-40904.10",
+        "question": "Какой зазор клапанов у ЗМЗ-40905.10?",
+        "expected": "abstain",
+        "pass": true,
+        "outcome": "justified_abstention",
+        "route": "not_called",
+        "answer_mode": "abstain",
+        "citations": [],
+        "text": "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации.\n\nПередайте автомобиль механику для дефектовки.",
+        "ms": 525.386
+      }
+    ]
+  }
+}

@@ -84,6 +84,24 @@ class MockVerdict(unittest.TestCase):
             self.assertEqual(answer["text"], engine.REPEAT)
             self.assertFalse(answer["sources"])
 
+    def test_chain_noise_uses_the_manual_even_when_ml_reported_a_different_fault(self):
+        for model in ("ЗМЗ-40904.10", "ЗМЗ-40905.10"):
+            report = dict(self.report, engine_model=model, anomaly_type="F05", anomaly_title="Генератор")
+            for question, facts in [
+                ("Почему шумит цепь ГРМ?", ("удлинение цепи", "при средних оборотах и переменных нагрузках")),
+                ("Что проверить при шуме цепи ГРМ?", ("проверить увеличение длины цепей", "При необходимости заменить")),
+            ]:
+                reply = engine.answer(report, self.pages, question)
+                self.assertEqual([(p["doc_id"], p["pdf_page"]) for p in reply["sources"]], [("zmz409-rk", 107)])
+                for fact in facts:
+                    self.assertIn(fact, reply["text"])
+            wrong = engine.answer(report, self.pages, "Почему шумит цепь ГРМ неизвестной лебёдки?")
+            self.assertEqual((wrong["mode"], wrong["sources"]), ("abstain", []))
+            with patch("engine._select_with_model", return_value=[]):
+                reason = engine.answer(report, self.pages, "Почему шумит цепь ГРМ?")
+                self.assertIn("удлинение цепи", reason["text"])
+                self.assertEqual([p["pdf_page"] for p in reason["sources"]], [107])
+
     def test_valve_adjustment_conditions_keep_the_document_and_operation_together(self):
         cases = {
             "ЯМЗ-536": [("ymz536-re", 173, "не раньше чем через один час")],

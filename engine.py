@@ -240,6 +240,11 @@ def _tokens(text):
     if noise_forms:
         terms.difference_update(noise_forms)
         terms.add("стук")
+    for forms, lemma in (({"шум", "шуме", "шумит", "шумят", "шума"}, "шум"),
+                         ({"цепь", "цепи", "цепей"}, "цепь")):
+        if terms & forms:
+            terms.difference_update(forms)
+            terms.add(lemma)
     if terms & {"крышк", "крыше"}:
         terms.difference_update({"крышк", "крыше"})
         terms.add("крышка")
@@ -872,8 +877,9 @@ def answer(report, pages, question, history=None, calls=None):
     # and pronouns without adding unrelated case details to explicit questions.
     selector_context = None
     selector_question = question
-    if unspecified_gap or oil_pressure_norm or not focus or not any(focus & _tokens(phrase) for phrase, _ in options):
-        if oil_pressure_norm:
+    cause_context = intent == "cause" and bool(focus) and not any(focus <= _tokens(phrase) for phrase, _ in options)
+    if cause_context or unspecified_gap or oil_pressure_norm or not focus or not any(focus & _tokens(phrase) for phrase, _ in options):
+        if cause_context or oil_pressure_norm:
             subject = " / ".join(dict.fromkeys(p["title"] for _, p in options))
         selector_context = {"двигатель": model, "тема": subject}
         if unspecified_gap:
@@ -898,6 +904,8 @@ def answer(report, pages, question, history=None, calls=None):
         confirmed = [(phrase, p) for phrase, p in options
                      if any(f["kind"] == intent and f["text"] == phrase for f in p.get("facts", []))
                      and ((case_fact and p.get("fault_code") == report.get("anomaly_type"))
+                          or (official and intent == "cause" and focus and len(options) == 1
+                              and focus <= _tokens(p["title"] + " " + phrase))
                           or (official and catalog_numbers and intent == "norm" and catalog_numbers <= _catalog_numbers(phrase))
                           or (oil_pressure_norm and p.get("fault_code") == "N03")
                           or (operating_pressure and p.get("fault_code") != "N03"
