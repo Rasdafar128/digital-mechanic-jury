@@ -34,6 +34,11 @@ const vehicleById=id=>vehicles.find(v=>v.vehicle_id===id);
 function statusOf(){return recordML().status || '';}
 function allowsTicket(){return !['normal','check_failed'].includes(statusOf());}
 function sessionList(v){return list(v?.sessions).slice().sort((a,b)=>String(b.checked_at).localeCompare(String(a.checked_at)));}
+function fleetSelection(vehicleId,inspectionId){
+  const v=vehicleById(vehicleId);
+  const check=v?.sessions?.find(item=>item.session_id===inspectionId);
+  return check ? {v,check} : null;
+}
 function shortDate(date){const d=new Date(date);return isNaN(d.getTime())?'':d.toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit',year:'2-digit',timeZone:'Europe/Moscow'});}
 function mostRelevant(){
   const all=vehicles.flatMap(v=>sessionList(v).map(check=>({v,check})));
@@ -108,19 +113,25 @@ async function api(path, payload) {
   let data;
   try { data = await res.json(); }
   catch { throw new Error('Сервер вернул нечитаемый ответ.'); }
-  if (!res.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Ошибка запроса ('+res.status+').');
+  if (!res.ok) {
+    const error=new Error(typeof data?.error==='string' ? data.error : 'Ошибка запроса ('+res.status+').');
+    error.status=res.status;
+    throw error;
+  }
   return data;
 }
 function remember() {
-  try { sessionStorage.setItem('mechanic.case',JSON.stringify({id:current().id,demo:session.demo})); } catch {}
+  const pending=selectionDirty ? {vehicle:selectedVehicle,check:selectedInspection} : null;
+  try { sessionStorage.setItem('mechanic.case',JSON.stringify({id:current().id,demo:session.demo,section:session.section,pending})); } catch {}
 }
-function acceptCase(record,demo,section='overview') {
+function acceptCase(record,demo,section='overview',pending=null) {
   if (!record?.id || !record.analysis) throw new Error('Сервис не вернул результат разбора.');
   stopVoice();
   session.record = record;
   const vehicle=vehicleById(assetId());
   if(vehicle){selectedVehicle=vehicle.vehicle_id;selectedInspection=recordML().session_id||sessionList(vehicle)[0]?.session_id||'';}
-  selectionDirty=false;
+  selectionDirty=Boolean(pending);
+  if(pending){selectedVehicle=pending.v.vehicle_id;selectedInspection=pending.check.session_id;}
   session.demo = demo || record.report?.sample === true;
   session.section=section;
   remember();
@@ -140,6 +151,7 @@ function go(section) {
   if (!current()) { openImport(); return; }
   const needsDiagnosis=selectionDirty && section!=='overview' && section!=='fleet';
   session.section=needsDiagnosis?'overview':section;
+  remember();
   notice(needsDiagnosis?'Сначала получите результат диагностики для '+selectedVehicle+' · '+selectedInspection+'.':'');
   render();
   window.scrollTo({top:0,behavior:'instant'});
@@ -484,15 +496,19 @@ document.addEventListener('click',event=>{
     case 'confirm-ticket':confirmTicket(el);break;
     case 'show-json':showDetail('Исходный JSON','<pre>'+esc(JSON.stringify(current().report,null,2))+'</pre>');break;
     case 'retry':
-      el.disabled=true;
-      el.textContent='Повторяем запрос…';
+    case 'start-new-case':
+      view.querySelectorAll('#retry,#start-new-case').forEach(button=>{button.disabled=true;});
+      if(el.id==='start-new-case'){
+        try{sessionStorage.removeItem('mechanic.case');}catch{}
+      }
+      el.textContent='Открываем отчёт…';
       start();
       break;
   }
 });
 document.addEventListener('change',event=>{
   if(event.target.id==='vehicle-select'){chooseVehicle(vehicleById(event.target.value));}
-  if(event.target.id==='inspection-select'){selectedInspection=event.target.value;selectionDirty=true;render();}
+  if(event.target.id==='inspection-select'){selectedInspection=event.target.value;selectionDirty=true;remember();render();}
   if(event.target.id==='chat-language'){const draft=$('#question').value;setLanguage(event.target.value);render();$('#question').value=draft;}
   if(event.target.id==='instruction-language'){setLanguage(event.target.value);loadInstruction();}
 });
@@ -554,16 +570,29 @@ async function start(){
     const fleet=await api('/api/fleet');
     vehicles=list(fleet.vehicles);
     const params=new URLSearchParams(window.location.search);
-    const linkedVehicle=vehicleById(params.get('vehicle'));
-    const linkedCheck=sessionList(linkedVehicle).find(item=>item.session_id===params.get('check'));
-    const linked=linkedCheck ? {v:linkedVehicle,check:linkedCheck} : null;
+    const linked=fleetSelection(params.get('vehicle'),params.get('check'));
+    if((params.has('vehicle') || params.has('check')) && !linked){
+      startError('В ссылке должна быть указана машина и одна из её проверок.','<a class="btn neutral" href="/">К рабочему месту</a>');
+      return;
+    }
     const initial=linked || mostRelevant();
     if(initial){selectedVehicle=initial.v.vehicle_id;selectedInspection=initial.check.session_id;}
     if(!linked && saved?.id){
-      try{acceptCase(await api('/api/cases/'+encodeURIComponent(saved.id)),saved.demo);return;}catch{}
+      let record;
+      try{record=await api('/api/cases/'+encodeURIComponent(saved.id));}
+      catch(error){
+        if(error.status!==404)throw error;
+        startError('Сохранённый разбор недоступен в этой сессии.',btn('retry','Повторить','neutral')+' '+btn('start-new-case','Открыть стартовую проверку'));
+        return;
+      }
+      const pending=fleetSelection(saved.pending?.vehicle,saved.pending?.check);
+      const section=Object.hasOwn(nav,saved.section) ? saved.section : 'overview';
+      acceptCase(record,saved.demo,pending && section!=='fleet'?'overview':section,pending);
+      if(saved.pending && !pending)notice('Выбранной проверки больше нет в парке. Открыт последний сохранённый разбор.');
+      return;
     }
     if(!initial)throw new Error('В парке нет доступных проверок.');
-    const result=await api('/api/diagnose',{vehicle_id:selectedVehicle,session_id:selectedInspection});
+    const result=await api('/api/diagnose',{vehicle_id:initial.v.vehicle_id,session_id:initial.check.session_id});
     acceptCase(result,false,linked?'chat':'overview');
     if(linked){
       params.delete('vehicle');
@@ -572,8 +601,11 @@ async function start(){
       history.replaceState(null,'',window.location.pathname+(search?'?'+search:'')+window.location.hash);
     }
   }catch(error){
-    view.innerHTML=viewTitle('Диагностика двигателя')+'<section class="card"><h2>Не удалось открыть отчёт</h2><p class="intro">'+esc(error.message)+'</p>'+btn('retry','Повторить')+'</section>';
+    startError(error.message,btn('retry','Повторить'));
   }
+}
+function startError(message,action){
+  view.innerHTML=viewTitle('Диагностика двигателя')+'<section class="card"><h2>Не удалось открыть отчёт</h2><p class="intro">'+esc(message)+'</p>'+action+'</section>';
 }
 
 // Isometric schematic, drawn from the same projection for every viewport.

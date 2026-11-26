@@ -35,6 +35,34 @@ async function verifyDiagnosisRetry(page) {
   }
 }
 
+async function verifySavedTicket(page, receipt) {
+  const bookmark=()=>page.evaluate(()=>JSON.parse(sessionStorage.getItem('mechanic.case')));
+  const saved=await bookmark();
+  const mutations=[];
+  const watch=request=>{if(request.method()==='POST')mutations.push(new URL(request.url()).pathname);};
+  page.on('request',watch);
+  try {
+    await page.route('**/api/cases/'+saved.id, route=>route.fulfill({
+      status:503,contentType:'application/json',body:JSON.stringify({error:'Временный сбой чтения.'})
+    }),{times:1});
+    await page.reload();
+    await page.locator('#retry').waitFor();
+    assert.match(await page.locator('#view').innerText(),/Временный сбой чтения/);
+    assert.equal((await bookmark()).id,saved.id);
+    await page.locator('#retry').click();
+    await page.locator('.delivery').filter({hasText:receipt}).waitFor();
+    assert.equal(await page.locator('[aria-current=page]').getAttribute('data-nav'),'ticket');
+
+    await page.goto(base+'/?vehicle=P456AT178&check=S-0063');
+    await page.getByRole('link',{name:'К рабочему месту'}).click();
+    await page.locator('.delivery').filter({hasText:receipt}).waitFor();
+    assert.equal((await bookmark()).id,saved.id);
+    assert.deepEqual(mutations,[],'Восстановление сохранённого разбора требует только чтения');
+  } finally {
+    page.off('request',watch);
+  }
+}
+
 async function verify(browser, viewport) {
   const context = await browser.newContext({viewport, locale:'ru-RU'});
   const page = await context.newPage();
@@ -53,6 +81,10 @@ async function verify(browser, viewport) {
 
     await page.locator('#vehicle-select').selectOption('P456AT178');
     await page.locator('#inspection-select').selectOption('S-0003');
+    await page.reload();
+    await page.getByRole('heading',{name:'Выбрана проверка S-0003'}).waitFor();
+    assert.equal(await page.locator('#vehicle-select').inputValue(),'P456AT178');
+    assert.equal(await page.locator('.hero-verdict').count(),0);
     await nav('ticket');
     assert.equal(await page.locator('#prepare-ticket').count(),0,'Предыдущая заявка должна быть недоступна после смены ТС');
     await page.locator('#run-diagnosis').click();
@@ -88,6 +120,7 @@ async function verify(browser, viewport) {
     await page.locator('#confirm-ticket').click();
     await page.locator('.delivery').filter({hasText:/TKT-\d+/}).waitFor();
     const receipt = (await page.locator('.delivery').innerText()).match(/TKT-\d+/)[0];
+    await verifySavedTicket(page,receipt);
     assert.match(await page.locator('.ticket-fields').innerText(),/O658MX98/);
     await fits();
     await nav('chat');
