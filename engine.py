@@ -258,7 +258,7 @@ QUESTION_FILLER = _tokens(
     "проверки проверить норматив нормальный допустимый допустимые допустимы рекомендуемые "
     "размер значение величина значит двигателя двигатель действует соблюдать измерить измерения "
     "механик механику признака проблемой проблему начать меня есть какими могут связаны связано "
-    "выполнить выполняется считается нормой "
+    "выполнить выполняется считается нормой каком "
 )
 
 
@@ -411,7 +411,9 @@ def _page_key(page):
 def _unique_pages(pages):
     result, seen = [], set()
     for page in pages:
-        key = _page_key(page)
+        # A single physical page can describe multiple distinct specifications.
+        topic = page.get("fault_code") or ""
+        key = (_page_key(page), topic if topic.startswith("N") else "")
         if key not in seen:
             seen.add(key)
             result.append(page)
@@ -520,6 +522,8 @@ def _intent(question):
     q = question.lower().replace("ё", "е")
     if re.search(r"риск|опасн|грозит|последств|продолжа.{0,12}(работ|ехать|движ)", q):
         return "risk"
+    if re.search(r"давлен\w*\s+масла", q) and re.search(r"порог срабатывания|когда (?:загорается|срабатывает)", q):
+        return "norm"
     if re.search(r"како\w*\s+(?:(?:должен\s+быть|допустим\w*)\s+)?прогиб|^прогиб\b", q):
         return "norm"
     if re.search(r"момент.{0,20}затяж|како.{0,12}давлен|допуск|норматив|как(?:и[ехй]|ой|ов[ыа]?).{0,20}зазор|норм(?:ой|ах|ам|[аыуе])\b|сколько|како[йевы]+.{0,18}зазор|миллиметр|температур\w*\s+(?:начала\s+)?откры", q):
@@ -628,6 +632,9 @@ def answer(report, pages, question, history=None, calls=None):
             question = normalized_question("Каким моментом затягивать " + component)
     focus = _tokens(question) - _tokens(model) - QUESTION_FILLER
     intent = _intent(question)
+    oil_pressure_norm = intent == "norm" and {"давле", "масла"} <= focus
+    if oil_pressure_norm:
+        focus.discard("когда")
     torque_terms = focus - _tokens("момент затяжки подскажите надо")
     generic_fasteners = _tokens("болт болта болты болтов гайка гайки гаек гайку крепёж крепления крышки соединения")
     unspecified_torque = (intent == "norm" and {"момен", "затяж"} <= focus and
@@ -669,7 +676,7 @@ def answer(report, pages, question, history=None, calls=None):
     subject = labels[0] if official and labels else _report_context(findings, labels)[:300]
     norm_risk_followup = False
     case_fact = False
-    if re.search(r"периодич|интервал|когда.{0,20}(провер|контрол)|как часто|через скольк", q):
+    if re.search(r"периодич|интервал|когда.{0,20}(провер|контролир)|как часто|через скольк", q):
         focus.difference_update({"когда", "часто", "через"})
         focus.add("перио")
         intent = "action"
@@ -729,6 +736,10 @@ def answer(report, pages, question, history=None, calls=None):
     options, extracted = [], []
     for p in ranked[:6]:
         facts = _facts(p, intent, focus or topic) if intent else []
+        if official and oil_pressure_norm:
+            # A lubrication paragraph can also describe valve clearance. A
+            # pressure specification must give a pressure and its unit.
+            facts = [f for f in facts if re.search(r"\d\s*(?:[км]?па\b|бар\b|кгс\s*/\s*см)", f, re.I)]
         if unspecified_gap:
             facts = [f for f in facts if "зазор" in f.casefold() or
                      ("впуск" in f.casefold() and "выпуск" in f.casefold() and "мм" in f)]
@@ -751,7 +762,9 @@ def answer(report, pages, question, history=None, calls=None):
     # and pronouns without adding unrelated case details to explicit questions.
     selector_context = None
     selector_question = question
-    if unspecified_gap or not focus or not any(focus & _tokens(phrase) for phrase, _ in options):
+    if unspecified_gap or oil_pressure_norm or not focus or not any(focus & _tokens(phrase) for phrase, _ in options):
+        if oil_pressure_norm:
+            subject = " / ".join(dict.fromkeys(p["title"] for _, p in options))
         selector_context = {"двигатель": model, "тема": subject}
         if unspecified_gap:
             selector_question = (f"Как руководство описывает зазор в узле «{subject}» этого двигателя? "
@@ -767,13 +780,18 @@ def answer(report, pages, question, history=None, calls=None):
                 selector_question = "Каковы последствия отклонения от нормы для механизма, описанного в разделе?"
     selection = _select_with_model(selector_question, options, selector_context, calls)
     if selection == []:
-        # The model can overlook a procedure that is already indexed under the
-        # exact ML fault and requested fact type, or an explicit non-numeric
-        # belt specification. Raw paragraphs and partial keyword matches do
-        # not qualify as independent evidence.
+        # The model can overlook an indexed procedure or specification. For
+        # operating oil pressure, require an explicit speed condition and
+        # reject alarm thresholds even when both share a physical page.
+        operating_pressure = official and oil_pressure_norm and focus <= {
+            "давле", "масла", "рабоч", "холос", "ходу", "номин", "оборо"}
         confirmed = [(phrase, p) for phrase, p in options
                      if any(f["kind"] == intent and f["text"] == phrase for f in p.get("facts", []))
                      and ((case_fact and p.get("fault_code") == report.get("anomaly_type"))
+                          or (oil_pressure_norm and p.get("fault_code") == "N03")
+                          or (operating_pressure and p.get("fault_code") != "N03"
+                              and (p.get("fault_code") == "F02" or {"масла", "давле"} <= _tokens(p["title"]))
+                              and re.search(r"об/мин|оборот", phrase, re.I))
                           or (intent == "norm" and "проги" in focus and p.get("fault_code") == "F04"
                               and focus <= _tokens(phrase)))]
         if not confirmed:

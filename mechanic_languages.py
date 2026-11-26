@@ -130,6 +130,8 @@ def normalized_question(question):
     for ru, variants in PROMPTS.items():
         if any(key(variant) == lookup for variant in variants):
             return ru
+    if re.search(r"загора|загор|горит|срабатыва", question, re.I):
+        question = re.sub(r"\bмасл[её]нк(?:а|и|у)\b", "лампа давления масла", question, flags=re.I)
     # Manuals label torque tables «момент затяжки»; mechanics often ask using a verb.
     # Keep the component and engine designation so unrelated fasteners still abstain.
     torque = re.match(

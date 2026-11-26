@@ -27,6 +27,49 @@ class MockVerdict(unittest.TestCase):
         self.assertTrue(all(s.get("pdf_page") for s in result["sources"]))
         self.assertEqual(engine.answer(self.report, self.pages, "Можно ли своим ходом перегнать машину на базу?")["mode"], "abstain")
 
+    def test_oil_lamp_threshold_and_operating_pressure_have_separate_evidence(self):
+        manuals = {"ЗМЗ-5234.10": ("zmz5234-rk", 23), "ЗМЗ-40904.10": ("zmz409-rk", 51),
+                   "ЗМЗ-40905.10": ("zmz409-rk", 51), "ЯМЗ-236М2": ("ymz236-re", 19), "ЯМЗ-536": ("ymz536-re", 158)}
+        for model, (doc, page) in manuals.items():
+            report = dict(self.report, engine_model=model)
+            for question, wants_alarm in [
+                ("При каком давлении масла загорается контрольная лампа?", True),
+                ("Какой порог срабатывания сигнализатора аварийного давления масла?", True),
+                ("Когда загорается маслёнка?", True),
+                ("Какое давление масла считается нормой?", False),
+                ("Какое рабочее давление масла?", False),
+            ]:
+                with self.subTest(model=model, question=question):
+                    answer = engine.answer(report, self.pages, question)
+                    if (wants_alarm and model == "ЯМЗ-236М2") or (not wants_alarm and model.startswith("ЗМЗ")):
+                        self.assertEqual((answer["mode"], answer["sources"]), ("abstain", []))
+                        continue
+                    self.assertEqual([(p["doc_id"], p["pdf_page"]) for p in answer["sources"]], [(doc, page)])
+                    if wants_alarm:
+                        self.assertIn("60–80 кПа" if model == "ЯМЗ-536" else "40–80 кПа", answer["text"])
+                        self.assertEqual("минимальной частоте холостого хода" in answer["text"], model == "ЗМЗ-5234.10")
+                    else:
+                        self.assertIn("кПа", answer["text"])
+                        self.assertNotIn("40–80", answer["text"])
+        report = dict(self.report, engine_model="ЗМЗ-40905.10")
+        for question in ("Почему горит лампа давления масла?", "При каком давлении топлива загорается лампа?",
+                         "При каком давлении масла загорается лампа у ЯМЗ-650?"):
+            with self.subTest(question=question):
+                answer = engine.answer(report, self.pages, question)
+                self.assertEqual((answer["mode"], answer["sources"]), ("abstain", []))
+        with patch("engine._select_with_model", return_value=[]):
+            alarm = engine.answer(self.report, self.pages, "При каком давлении масла загорается контрольная лампа?")
+            self.assertIn("60–80 кПа", alarm["text"])
+            self.assertEqual([p["fault_code"] for p in alarm["sources"]], ["N03"])
+            operating = engine.answer(self.report, self.pages, "Какое рабочее давление масла?")
+            self.assertIn("400–635 кПа", operating["text"])
+            self.assertNotIn("60–80", operating["text"])
+            self.assertEqual(engine.answer(report, self.pages, "Какое рабочее давление масла?")["sources"], [])
+        with patch("engine._select_with_model", return_value=None) as selector:
+            engine.answer(self.report, self.pages, "Какое рабочее давление масла?")
+            self.assertIn("Давление масла", selector.call_args.args[2]["тема"])
+            self.assertNotIn("Клапанный механизм", selector.call_args.args[2]["тема"])
+
     def test_check_failed_overrides_any_stale_diagnosis(self):
         self.report.update(status="check_failed", confidence=None, anomaly_score=None)
         with patch("engine._corpus_pages", side_effect=AssertionError("bad recordings must not trigger retrieval")):
