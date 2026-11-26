@@ -135,23 +135,66 @@ def vehicle_history(db, owner, asset):
     return {"asset_id": asset, "cases": previous, "sessions": sessions}
 
 
-def history_answer(history, question, current_session):
+def _history_score(check):
+    score = check.get("anomaly_score")
+    if check.get("status") in ("normal", "anomaly") and type(score) in (int, float) and 0 <= score <= 1:
+        return score
+    return None
+
+
+def _check_line(check):
+    status = {"normal": "норма", "anomaly": "отклонение", "check_failed": "сбой записи"}.get(check["status"], "нет вердикта")
+    score = _history_score(check)
+    value = "индекс не рассчитан" if score is None else "индекс " + str(score).replace(".", ",")
+    title = check.get("anomaly_title") if check["status"] == "anomaly" else None
+    return " · ".join(str(s) for s in (check["checked_at"][:10], check["session_id"], status, title, value) if s)
+
+
+def _compare_checks(checks, selected, report, question):
+    if not selected:
+        return ["В истории машины нет выбранного сеанса для сравнения."]
+    current = {**selected, **{key: report[key] for key in ("status", "anomaly_score", "anomaly_title", "model_version") if key in report}}
+    successful = "успешн" in question
+    previous = next((s for s in checks if s["checked_at"] < selected["checked_at"] and
+                     (not successful or _history_score(s) is not None)), None)
+    lines = ["Выбранная проверка: " + _check_line(current)]
+    if not previous:
+        lines.append("Более ранней успешной проверки нет." if successful else "Это первая проверка в истории машины.")
+        return lines
+    lines.append(("Предыдущая успешная проверка: " if successful else "Предыдущая проверка: ") + _check_line(previous))
+    before, after = _history_score(previous), _history_score(current)
+    if before is None or after is None:
+        lines.append("Для расчёта изменения нужны два измеренных индекса.")
+        if after is not None and any(s["checked_at"] < previous["checked_at"] and _history_score(s) is not None for s in checks):
+            lines.append("Чтобы посмотреть последнее доступное измерение, спросите «Сравни с предыдущей успешной проверкой».")
+    elif previous.get("model_version") != current.get("model_version"):
+        lines.append("Проверки выполнены разными версиями ML. Сопоставимость индексов требует подтверждения.")
+    elif before == after:
+        lines.append("Индекс не изменился.")
+    else:
+        difference = format(abs(after - before), ".10g").replace(".", ",")
+        direction = "вырос" if after > before else "снизился"
+        lines.append(f"Индекс {direction} на {difference}.")
+    return lines
+
+
+def history_answer(history, question, report):
     checks = sorted(history["sessions"], key=lambda s: s["checked_at"], reverse=True)
+    current_session = report.get("session_id")
+    selected = next((s for s in checks if s["session_id"] == current_session), None)
     text = [f"История машины {history['asset_id']}." if history["asset_id"] else "История машины."]
+    query = agent_tools.normalized_request(question)
+    if agent_tools.CHECK_COMPARISON.fullmatch(query):
+        text.extend(_compare_checks(checks, selected, report, query))
+        return {"text": "\n".join(text), "sources": [], "mode": "history"}
     asks_tickets = bool(re.search(r"заявк|квитанци", question, re.I))
     asks_checks = bool(re.search(r"проверк|диагностик|динамик", question, re.I))
     if asks_checks or not asks_tickets:
         older = re.search(r"предыдущ|прошл|раньше", question, re.I)
-        selected = next((s for s in checks if s["session_id"] == current_session), None)
         if older and selected:
             checks = [s for s in checks if s["checked_at"] < selected["checked_at"]]
         text.append(f"Проверки до {current_session}:" if older and selected else "Последние проверки:")
-        for s in checks[:5]:
-            status = {"normal": "норма", "anomaly": "отклонение", "check_failed": "сбой записи"}.get(s["status"], s["status"])
-            score = s.get("anomaly_score")
-            value = "индекс не рассчитан" if score is None else "индекс " + str(score).replace(".", ",")
-            title = s.get("anomaly_title") if s["status"] == "anomaly" else None
-            text.append(" · ".join(filter(None, (s["checked_at"][:10], s["session_id"], status, title, value))))
+        text.extend(_check_line(s) for s in checks[:5])
         if not checks:
             text.append("Проверок за этот период нет.")
     if asks_tickets or not asks_checks:
@@ -264,7 +307,7 @@ def api(method, path, payload, owner):
                         "sources": [], "mode": "draft", **result}
             def history_summary():
                 h = vehicle_history(db, owner, asset_id)
-                return history_answer(h, question, report.get("session_id"))
+                return history_answer(h, question, report)
             registry = {"manual": read_manual, "diagnose": fresh_diagnosis, "draft": make_draft, "history": history_summary}
             result = registry[tool]()
             if payload.get("language", "ru") != "ru":

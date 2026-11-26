@@ -11,6 +11,7 @@ from http.client import IncompleteRead
 from urllib.error import HTTPError
 from unittest.mock import patch
 
+import neuro_api
 from server import Handler, dispatch
 
 
@@ -144,6 +145,30 @@ class Workflow(unittest.TestCase):
             empty = ask(diagnose(vehicle, session), "Покажи предыдущие заявки")
             self.assertIn("по этой машине: 0", empty)
             self.assertNotIn(receipt, empty)
+
+    def test_chat_compares_the_selected_report_only_to_an_earlier_check(self):
+        def compare(session, question="Сравни с предыдущей проверкой", **updated):
+            report = neuro_api.diagnose("O658MX98", session)
+            with patch("neuro_api.diagnose", return_value={**report, **updated}):
+                _, case = self.call("POST", "/api/diagnose", {"vehicle_id": "O658MX98", "session_id": session})
+            status, reply = self.call("POST", "/api/cases/" + case["id"] + "/chat", {"question": question})
+            self.assertEqual((status, reply["mode"], reply["tool"], reply["sources"]), (200, "history", "history", []))
+            return reply["text"]
+
+        first = compare("S-0060")
+        self.assertIn("первая проверка", first)
+        self.assertNotIn("S-0061", first)
+        self.assertIn("вырос на 0,27", compare("S-0061"))
+        self.assertIn("снизился на 0,16", compare("S-0061", anomaly_score=0.20))
+        self.assertIn("не изменился", compare("S-0061", anomaly_score=0.36))
+        self.assertIn("разными версиями", compare("S-0061", model_version="recalibrated"))
+        for session in ("S-0062", "S-0063"):
+            result = compare(session, "Как изменился индекс с прошлой проверки?")
+            self.assertIn("нужны два измеренных индекса", result)
+            self.assertIn("S-0062 · сбой записи · индекс не рассчитан", result)
+        skipped = compare("S-0063", "Сравни эту проверку с предыдущей успешной проверкой")
+        self.assertIn("S-0061", skipped)
+        self.assertIn("вырос на 0,14", skipped)
 
     def test_model_outage_uses_local_sources_and_retries_on_the_next_question(self):
         _, case = self.call("POST", "/api/diagnose", {"vehicle_id": "O658MX98", "session_id": "S-0063"})

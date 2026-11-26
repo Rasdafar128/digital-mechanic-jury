@@ -94,6 +94,11 @@ async function verify(browser, viewport) {
     await page.locator('#question').fill('Какие заявки уже были по машине?');
     await page.locator('#chat-form button[type=submit]').click();
     await page.locator('.message.assistant').filter({hasText:receipt}).waitFor();
+    await page.getByRole('button',{name:'Сравни с предыдущей проверкой',exact:true}).click();
+    const comparison = page.locator('.message.assistant').filter({hasText:'Для расчёта изменения нужны два измеренных индекса'});
+    await comparison.waitFor();
+    assert.match(await comparison.innerText(), /S-0063[\s\S]*S-0062 · сбой записи/);
+    await fits();
     await nav('fleet');
     for (const [category, count] of [['normal','25'], ['attention','15'], ['quarantine','10']]) {
       assert.equal(await page.locator('[data-fleet-filter='+category+'] strong').textContent(), count);

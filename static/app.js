@@ -252,6 +252,9 @@ function chatView(){
     if(recordML().anomaly_type==='F01')qs[0]='Какой тепловой зазор клапанов?';
     qs[2]='Можно ли своим ходом перегнать машину на базу?';
   }
+  const checks=sessionList(vehicleById(assetId()));
+  const index=checks.findIndex(check=>check.session_id===recordML().session_id);
+  if(session.language==='ru' && index>=0 && index+1<checks.length)qs.push('Сравни с предыдущей проверкой');
   const pending=session.pending===current();
   const chatlog=history.length?history.map(displayMessage).join(''):'<p class="small">Задайте вопрос по результатам проверки или руководству для этого двигателя.</p>';
   const quick=qs.map(q=>'<button data-prompt="'+esc(q)+'" '+(pending?'disabled':'')+'>'+esc(q)+'</button>').join('');

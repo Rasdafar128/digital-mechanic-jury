@@ -6,14 +6,31 @@ from dataclasses import dataclass
 import model_client
 
 
+def normalized_request(question):
+    query = question.casefold().replace("ё", "е").strip()
+    return re.sub(r"^(?:(?:пожалуйста|а|теперь|тогда|давай|можешь|можете|хочу)\b[\s,]+)+", "", query)
+
+
+_CHECK = r"(?:проверк\w*|диагностик\w*|сеанс\w*|результат\w*|индекс\w*(?:\s+аномали\w*)?|anomaly_score)"
+_PREVIOUS = rf"(?:предыдущ|прошл)\w*(?:\s+успешн\w*)?(?:\s+{_CHECK})?"
+CHECK_COMPARISON = re.compile(
+    rf"(?:сравни(?:те|ть)?\s+(?:(?:(?:эту|этот|текущ\w*|выбранн\w*)\s+)?{_CHECK}\s+)?(?:с|со)\s+{_PREVIOUS}"
+    rf"|(?:как|на\s*сколько)\s+(?:изменился|вырос|снизился)\s+индекс(?:\s+аномалии)?"
+    rf"(?:\s+(?:с|после|по\s+сравнению\s+с)\s+{_PREVIOUS})?)[?.!\s]*"
+)
+
+
 @dataclass(frozen=True)
 class Tool:
     name: str
     purpose: str
     request_pattern: str = ""
     subject_pattern: str = ""
+    standalone_pattern: re.Pattern | None = None
 
     def requested(self, text):
+        if self.standalone_pattern and self.standalone_pattern.fullmatch(text):
+            return True
         return bool(self.request_pattern and re.match(self.request_pattern, text)
                     and re.search(self.subject_pattern, text))
 
@@ -33,14 +50,14 @@ TOOLS = (
          r"что\s+было|какие\s+(?:были|заявки)|были\s+ли)\b",
          r"^(?:(?:покаж(?:и|ите)|откр(?:ой|ойте)|были\s+ли|какие(?:\s+были)?)\s+(?:уже\s+)?(?:заявки|квитанции))\b"
          r"|\b(?:истори\w*|динамик\w*(?=\s*(?:$|[?.!]|провер|индекс|аномал|состояни|anomaly_score|по\s+машин))"
-         r"|(?:предыдущ|прошл|последн)\w*\s+(?:проверк|диагност|сесси|заявк|результат)\w*|что было раньше)\b"),
+         r"|(?:предыдущ|прошл|последн)\w*\s+(?:проверк|диагност|сесси|заявк|результат)\w*|что было раньше)\b",
+         CHECK_COMPARISON),
     Tool("manual", "Ответить по документации на двигатель или объяснить полученный отчёт"),
 )
 
 
 def choose(question, calls=None):
-    query = question.casefold().replace("ё", "е").strip()
-    query = re.sub(r"^(?:(?:пожалуйста|а|теперь|тогда|давай|можешь|можете|хочу)\b[\s,]+)+", "", query)
+    query = normalized_request(question)
     requested = [tool.name for tool in TOOLS if tool.requested(query)]
     name = requested[0] if requested else "manual"
     base, model = os.getenv("MODEL_BASE_URL"), os.getenv("MODEL_ID")
