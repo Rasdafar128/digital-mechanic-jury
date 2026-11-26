@@ -65,7 +65,7 @@ def manual_file(docid):
     record = DOCS.get(docid)
     if record:
         f = data_dir()/record[0]
-        if f.is_file():
+        if os.access(f, os.R_OK) and f.is_file():
             return f
     return None
 
@@ -87,7 +87,7 @@ def cards():
 def _extra(model, question, needed):
     db = data_dir()/'manuals_fts.sqlite3'
     terms = sorted(words(question))
-    if not terms or not db.is_file() or needed <= 0:
+    if not terms or needed <= 0 or not os.access(db, os.R_OK) or not db.is_file():
         return []
     # Every content-bearing concept must be present for an uncurated excerpt.
     query = ' AND '.join('"'+term+'"' for term in terms)

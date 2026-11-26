@@ -1,6 +1,10 @@
 """Install only the known manuals from the organizer's private ZIP and build the local index."""
 import argparse
+from contextlib import closing
+import filecmp
+import os
 import shutil
+import sqlite3
 import sys
 import tempfile
 import zipfile
@@ -9,7 +13,38 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import corpus
-from build_corpus import build
+from tools.build_corpus import build
+
+
+def publish(staged, destination, backup):
+    # Serialize installers on the same volume. The deployed stand switches releases separately.
+    with closing(sqlite3.connect(destination / ".manuals-install.lock", timeout=60)) as lock:
+        lock.execute("BEGIN EXCLUSIVE")
+        backup.mkdir()
+        replaced = []
+        changed = {}
+        for name, source in staged.items():
+            target = destination / name
+            if not target.is_symlink() and target.is_file() and filecmp.cmp(source, target, shallow=False):
+                continue
+            changed[name] = source
+            if target.is_symlink() or target.exists():
+                try:
+                    os.link(target, backup / name, follow_symlinks=False)
+                except OSError:
+                    shutil.copy2(target, backup / name, follow_symlinks=False)
+        try:
+            for name, source in changed.items():
+                source.replace(destination / name)
+                replaced.append(name)
+        except BaseException:
+            for name in reversed(replaced):
+                old = backup / name
+                if old.exists() or old.is_symlink():
+                    old.replace(destination / name)
+                else:
+                    (destination / name).unlink()
+            raise
 
 
 def prepare(archive, destination):
@@ -40,10 +75,11 @@ def prepare(archive, destination):
         missing = expected.difference(staged)
         if missing:
             raise ValueError("Отсутствуют руководства: " + ", ".join(sorted(missing)))
-        for name, path in staged.items():
-            path.replace(destination / name)
-        # Check anchors against the actual edition and retain full text only in private storage.
-        build(destination, Path(tmp, "corpus_index.json.gz"))
+        stage = Path(tmp)
+        # Validate editions and finish indexing before publishing any new PDF.
+        build(stage, stage / "corpus_index.json.gz")
+        staged["manuals_fts.sqlite3"] = stage / "manuals_fts.sqlite3"
+        publish(staged, destination, stage / "previous")
     print("Готово: 6 руководств и поисковый индекс в", destination)
 
 
