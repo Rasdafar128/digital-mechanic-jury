@@ -84,13 +84,27 @@ def cards():
         return json.load(file)
 
 
+def _applicable_excerpt(doc, number, body, terms):
+    if (doc, number) != ('zmz409-rk', 99):
+        return body
+    # Section 4 on this mixed page applies only to two 40904 builds. A raw
+    # window can start below that heading. Serve it through the qualified card
+    # and keep independently matching text from the adjacent sections.
+    before, start, _ = body.partition('4. Проверку натяжения ремня')
+    _, end, after = body.partition('Система подачи топлива')
+    for excerpt in (before if start else '', after if end else ''):
+        if terms <= words(excerpt):
+            return excerpt.strip()
+    return ''
+
+
 def _extra(model, question, needed):
     db = data_dir()/'manuals_fts.sqlite3'
-    terms = sorted(words(question))
+    terms = words(question)
     if not terms or needed <= 0 or not os.access(db, os.R_OK) or not db.is_file():
         return []
     # Every content-bearing concept must be present for an uncurated excerpt.
-    query = ' AND '.join('"'+term+'"' for term in terms)
+    query = ' AND '.join('"'+term+'"' for term in sorted(terms))
     allowed = [k for k,v in DOCS.items() if model in v[2]]
     placeholders = ','.join('?' for _ in allowed)
     result = []
@@ -99,6 +113,9 @@ def _extra(model, question, needed):
                            (query,*allowed,needed*5))
         for doc,n,body in hits:
             if any(p['doc_id']==doc and p['pdf_page']==n for p in result):
+                continue
+            body = _applicable_excerpt(doc, n, body, terms)
+            if not body:
                 continue
             src = DOCS[doc][1]
             result.append(link({'doc_id':doc,'source':src,'page':n,'pdf_page':n,'title':'Фрагмент руководства',
@@ -125,7 +142,7 @@ def search(model, fault_code=None, question='', limit=4):
         if exact: fault_code = exact.group(1).upper()
     candidates = []
     for p in cards():
-        if model not in DOCS[p['doc_id']][2]:
+        if model not in p.get('models', DOCS[p['doc_id']][2]):
             continue
         code = p['fault_code']
         if fault_code and code != fault_code: continue

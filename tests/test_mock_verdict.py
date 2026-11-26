@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 import engine
 import neuro_api
+import corpus
 from mechanic_languages import PROMPTS
 
 
@@ -80,6 +81,48 @@ class MockVerdict(unittest.TestCase):
                 self.assertIn(value, a["text"])
                 self.assertIn(pdf_page, [s["pdf_page"] for s in a["sources"]])
                 self.assertTrue(all(s["model"] == model for s in a["sources"]))
+
+    def test_belt_deflection_uses_the_correct_drive_and_load(self):
+        cases = (
+            ("ЯМЗ-236М2", 28, ("40 Н", "7–12 мм")),
+            ("ЯМЗ-536", 104, ("автоматического натяжителя", "остановленном двигателе")),
+            ("ЗМЗ-40904.10", 99, ("40904.1000400-21", "40904.1000400-31", "14 ± 1 мм", "78,5 Н")),
+            ("ЗМЗ-40905.10", 60, ("автоматический механизм",)),
+        )
+        q = "Какой прогиб ремня привода водяного насоса?"
+        for model, page, expected in cases:
+            with self.subTest(model=model):
+                report = dict(self.report, engine_model=model, anomaly_type="F04", anomaly_title="Ремённый привод агрегатов")
+                reply = engine.answer(report, self.pages, q)
+                self.assertIn(page, [p["pdf_page"] for p in reply["sources"]])
+                for fragment in expected:
+                    self.assertIn(fragment, reply["text"])
+                if model != "ЗМЗ-40904.10":
+                    self.assertNotIn("14 ± 1", reply["text"])
+                    self.assertNotIn(99, [p["pdf_page"] for p in reply["sources"]])
+        unknown = engine.answer(dict(self.report, engine_model="ЗМЗ-5234.10"), self.pages, q)
+        self.assertEqual((unknown["mode"], unknown["sources"]), ("abstain", []))
+
+    def test_shared_manual_raw_excerpt_cannot_drop_the_build_qualifier(self):
+        body = "Прогиб ремня водяного насоса в пределах 14 ± 1 мм."
+        self.assertFalse(corpus._applicable_excerpt("zmz409-rk", 99, body, corpus.words("прогиб ремня")))
+        mixed = body + "\nСистема подачи топлива\nЗапрещается отсоединение подающего топливопровода."
+        snippet = corpus._applicable_excerpt("zmz409-rk", 99, mixed, corpus.words("топливопровода"))
+        self.assertIn("топливопровода", snippet)
+        self.assertNotIn("14 ± 1", snippet)
+
+    def test_empty_model_selection_only_uses_matching_authored_belt_facts(self):
+        report = dict(self.report, engine_model="ЗМЗ-40905.10", anomaly_type="F04", anomaly_title="Ремённый привод агрегатов")
+        with patch("engine._select_with_model", return_value=[]):
+            for question, page in [("Чем это опасно?", 105), ("Какие проверки провести?", 98),
+                                   ("Какой прогиб ремня привода водяного насоса?", 60)]:
+                reply = engine.answer(report, self.pages, question)
+                self.assertEqual(reply["mode"], "retrieval")
+                self.assertIn(page, [p["pdf_page"] for p in reply["sources"]])
+            for question in ("Какой прогиб ремня неизвестного насоса?", "Какой прогиб ремня для ЯМЗ-236М2?"):
+                self.assertEqual(engine.answer(report, self.pages, question)["sources"], [])
+            no_risk = engine.answer(dict(report, engine_model="ЯМЗ-536"), self.pages, "Чем это опасно?")
+            self.assertEqual((no_risk["mode"], no_risk["sources"]), ("abstain", []))
 
     def test_unspecified_clearance_uses_the_current_component_across_the_fleet(self):
         specs = {

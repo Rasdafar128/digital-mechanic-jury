@@ -520,6 +520,8 @@ def _intent(question):
     q = question.lower().replace("ё", "е")
     if re.search(r"риск|опасн|грозит|последств|продолжа.{0,12}(работ|ехать|движ)", q):
         return "risk"
+    if re.search(r"како\w*\s+(?:(?:должен\s+быть|допустим\w*)\s+)?прогиб|^прогиб\b", q):
+        return "norm"
     if re.search(r"момент.{0,20}затяж|како.{0,12}давлен|допуск|норматив|как(?:и[ехй]|ой|ов[ыа]?).{0,20}зазор|норм(?:ой|ах|ам|[аыуе])\b|сколько|како[йевы]+.{0,18}зазор|миллиметр|температур\w*\s+(?:начала\s+)?откры", q):
         return "norm"
     if re.search(r"что.{0,12}значит|почему|причин|гипотез|чем вызван", q):
@@ -666,6 +668,7 @@ def answer(report, pages, question, history=None, calls=None):
     # General follow-ups inherit the case. New technical nouns must match a page.
     subject = labels[0] if official and labels else _report_context(findings, labels)[:300]
     norm_risk_followup = False
+    case_fact = False
     if re.search(r"периодич|интервал|когда.{0,20}(провер|контрол)|как часто|через скольк", q):
         focus.difference_update({"когда", "часто", "через"})
         focus.add("перио")
@@ -707,6 +710,7 @@ def answer(report, pages, question, history=None, calls=None):
                       if {"norm", "risk"} <= {fact["kind"] for fact in page.get("facts", [])}]
             subject = " / ".join(dict.fromkeys(page["title"] for page in ranked))
         elif official and report.get("anomaly_type") and topic == context:
+            case_fact = _mock_status(report) == "anomaly" and intent in {"cause", "action", "risk"}
             direct = fault_pages
             if direct:
                 allowed = {_page_key(page) for page in direct}
@@ -763,7 +767,18 @@ def answer(report, pages, question, history=None, calls=None):
                 selector_question = "Каковы последствия отклонения от нормы для механизма, описанного в разделе?"
     selection = _select_with_model(selector_question, options, selector_context, calls)
     if selection == []:
-        return {"text": no_answer, "sources": [], "mode": "abstain"}
+        # The model can overlook a procedure that is already indexed under the
+        # exact ML fault and requested fact type, or an explicit non-numeric
+        # belt specification. Raw paragraphs and partial keyword matches do
+        # not qualify as independent evidence.
+        confirmed = [(phrase, p) for phrase, p in options
+                     if any(f["kind"] == intent and f["text"] == phrase for f in p.get("facts", []))
+                     and ((case_fact and p.get("fault_code") == report.get("anomaly_type"))
+                          or (intent == "norm" and "проги" in focus and p.get("fault_code") == "F04"
+                              and focus <= _tokens(phrase)))]
+        if not confirmed:
+            return {"text": no_answer, "sources": [], "mode": "abstain"}
+        options, selection = confirmed, None
     sources, sentences = [], []
     for phrase, page in (selection if selection is not None else options[:2]):
         if page not in sources:
