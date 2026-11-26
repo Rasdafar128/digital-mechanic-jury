@@ -7,7 +7,7 @@ import secrets
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
-from http.cookies import SimpleCookie
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -144,8 +144,15 @@ def api(method, path, payload, owner):
                 ticket = json.loads(row["ticket"] or "null")
                 if action == "draft" and ticket is None:
                     a = json.loads(row["analysis"])
+                    report = json.loads(row["report"])
+                    asset = report.get("vehicle") or report.get("asset_id") or report.get("vehicle_id")
                     ticket = {"id": "DM-" + key[:10].upper(), "status": "draft",
+                              "created_at": now(), "schema_version": 1,
                               "body": {"case_id": key, "model": a["model"], "reason": a["summary"],
+                                       "request_type": "Дефектовка ДВС",
+                                       "asset_id": asset if isinstance(asset, (str, int)) else None,
+                                       "source_report_id": report.get("report_id") or report.get("id"),
+                                       "risks": a["risks"],
                                        "findings": a["findings"], "actions": a["actions"],
                                        "sources": a["sources"], "limitations": a["limitations"]}}
                 if action == "confirm":
@@ -185,11 +192,12 @@ class Handler(BaseHTTPRequestHandler):
         cookies = SimpleCookie()
         try:
             cookies.load(self.headers.get("Cookie", ""))
-        except ValueError:
+        except (ValueError, CookieError):
             pass
         token = cookies.get("mechanic_sid")
         owner = token.value if token and re.fullmatch(r"[0-9a-f]{48}", token.value) else secrets.token_hex(24)
         attachment = None
+        content_range = None
         try:
             if path.startswith("/api/"):
                 data = {}
@@ -205,16 +213,16 @@ class Handler(BaseHTTPRequestHandler):
                 if status == 200 and path.endswith("/ticket.json"):
                     attachment = obj["id"] + ".json"
             elif self.command == "GET":
-                if path == "/economics":
+                if path in {"/economics", "/demo"}:
                     self.send_response(308)
-                    self.send_header("Location", "/economics/")
+                    self.send_header("Location", path + "/")
                     self.send_header("Content-Length", "0")
                     self.end_headers()
                     return
                 static = {"/": "static/index.html", "/index.html": "static/index.html",
                           "/app.js": "static/app.js", "/style.css": "static/style.css",
                           "/static/app.js": "static/app.js", "/static/style.css": "static/style.css",
-                          "/economics": "economics/index.html", "/economics/": "economics/index.html",
+                          "/economics/": "economics/index.html",
                           "/economics/model.js": "economics/model.js",
                           "/economics/view.js": "economics/view.js",
                           "/economics/economics.css": "economics/economics.css",
@@ -224,8 +232,25 @@ class Handler(BaseHTTPRequestHandler):
                 target = ROOT / static[path] if path in static else None
                 if target is None or not target.is_file():
                     raise RequestError(404, "Файл не найден.")
-                body = target.read_bytes()
                 status, kind = 200, mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+                requested = self.headers.get("Range") if kind == "video/mp4" else None
+                if requested:
+                    size = target.stat().st_size
+                    match = re.fullmatch(r"bytes=(\d{0,18})-(\d{0,18})", requested)
+                    if not match or not any(match.groups()):
+                        raise RequestError(416, "Некорректный диапазон видео.")
+                    left, right = match.groups()
+                    start = int(left) if left else max(0, size - int(right))
+                    end = min(size - 1, int(right)) if left and right else size - 1
+                    if start > end:
+                        content_range = f"bytes */{size}"
+                        raise RequestError(416, "Диапазон вне файла.")
+                    with target.open("rb") as video:
+                        video.seek(start)
+                        body = video.read(end - start + 1)
+                    status, content_range = 206, f"bytes {start}-{end}/{size}"
+                else:
+                    body = target.read_bytes()
             else:
                 raise RequestError(405, "Метод недоступен.")
         except (ValueError, RecursionError, UnicodeError):
@@ -244,6 +269,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store" if path.startswith("/api/") else "no-cache")
         self.send_header("Set-Cookie", f"mechanic_sid={owner}; HttpOnly; SameSite=Strict; Path=/"
                          + ("; Secure" if os.getenv("COOKIE_SECURE") == "1" else ""))
+        if kind == "video/mp4":
+            self.send_header("Accept-Ranges", "bytes")
+        if content_range:
+            self.send_header("Content-Range", content_range)
         if attachment:
             self.send_header("Content-Disposition", f'attachment; filename="{attachment}"')
         self.end_headers()

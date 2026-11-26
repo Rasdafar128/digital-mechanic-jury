@@ -4,7 +4,7 @@ import math
 import os
 import re
 from pathlib import Path
-from urllib import request, error, parse
+from urllib import request, parse
 
 ROOT = Path(__file__).resolve().parent
 MODEL_KEYS = ("engine_model", "engineModel", "модель_двигателя", "модель двигателя", "engine_type")
@@ -216,6 +216,21 @@ def _tokens(text):
     return terms
 
 
+QUESTION_FILLER = _tokens(
+    "сначала далее первым очередь делать дальше действия поступить опасно опасность опасен "
+    "грозит это именно причины причину последствия риски рисков потенциальные возможны "
+    "возможная возможен может может ли могли означает означать отклонение неисправность нужно "
+    "нужен данного данных этапе процедуру процедура процедуры следует провести требуется должен "
+    "быть должна должны быть составлять составляет почему сигнал отчет случае какой какое такое "
+    "этого этой этих того сколько рублей покажите объясни расскажи рекомендует указано "
+    "появляется появление возникновение возникает возник появляется характерный характерен "
+    "проверки проверить норматив нормальный допустимый допустимые допустимы рекомендуемые "
+    "размер значение величина значит двигателя двигатель действует соблюдать измерить измерения "
+    "механик механику признака проблемой проблему начать меня есть какими могут связаны связано "
+    "выполнить выполняется считается нормой "
+)
+
+
 def _rank(pages, model, terms):
     if model in ("Не указана", "Несколько моделей") or not terms:
         return []
@@ -238,14 +253,68 @@ def _report_context(findings, labels):
     return " ".join(evidence)
 
 
-def _facts(page, kind):
-    return [f["text"] for f in page.get("facts", []) if f["kind"] == kind]
+_FACT_TYPES = {
+    "cause": re.compile(r"причин|возможн|вызван|обусловлен|связан с|из-за", re.I),
+    "action": re.compile(r"провери|проверя|проверка|контрол|осмотр|осмотре|сверить|измер|следует|рекомендуется", re.I),
+    "risk": re.compile(r"риск|опасн|приводит|ухудш|вызывает|износ|поврежден|угроз", re.I),
+    "norm": re.compile(r"норм|допустим|предельн|долж[ное]|не менее|не более|диапазон|минимум|максимум", re.I),
+}
 
 
-def _collect(pages, kind):
+def _fragments(page):
+    # Sentence boundaries preserve decimal points and range punctuation.
+    return [part.strip() for part in re.split(r"(?<=[.!?])\s+(?=[А-ЯЁA-Z])|[\r\n]+", page["text"]) if part.strip()]
+
+
+def _table_pairs(text):
+    """Read explicit cause/remedy tables from pdftotext -layout. Preserve row context."""
+    pairs = []
+    heading = ""
+    active = False
+    for line in text.splitlines():
+        cells = re.split(r"\t+| {3,}", line.strip(), maxsplit=1)
+        if len(cells) == 2 and "причин" in cells[0].lower() and re.search("устранен|действи|провер", cells[1], re.I):
+            active = True
+            continue
+        if not active:
+            continue
+        if len(cells) == 1:
+            heading = cells[0]
+            continue
+        left, right = cells
+        if pairs and pairs[-1][0] == heading and left[:1].islower():
+            for i, addition in enumerate((left, right), 1):
+                prev = pairs[-1][i]
+                pairs[-1][i] = prev[:-1] + addition if prev.endswith("-") else prev + " " + addition
+        else:
+            pairs.append([heading, left, right])
+    return pairs
+
+
+def _facts(page, kind, terms=None):
+    if "facts" in page:
+        return [f["text"] for f in page["facts"] if f["kind"] == kind]
+    rows = _table_pairs(page["text"])
+    if rows:
+        if kind not in {"cause", "action"}:
+            return []
+        terms = terms or set()
+        scored = [
+            (len(terms & _tokens(heading)) + 2 * len(terms & _tokens(left + " " + right)), left, right)
+            for heading, left, right in rows
+        ]
+        best = max(score for score, _, _ in scored)
+        if best == 0:
+            return []
+        return [left if kind == "cause" else right for score, left, right in scored if score == best]
+    pattern = _FACT_TYPES.get(kind)
+    return [text for text in _fragments(page) if pattern and pattern.search(text)]
+
+
+def _collect(pages, kind, terms):
     lines = []
     for index, page in enumerate(pages, 1):
-        for fact in _facts(page, kind):
+        for fact in _facts(page, kind, terms):
             if len(lines) < 3:
                 lines.append(f"{fact} [{index}]")
     return lines
@@ -258,7 +327,8 @@ def analyze(report, pages):
     normal = bool(findings) and all(f["status"] == "normal" for f in findings)
     severity = "warning" if warned else ("normal" if normal else "unknown")
     context = _report_context(findings, labels)
-    sources = _rank(pages, model, _tokens(context))[:3]
+    terms = _tokens(context)
+    sources = _rank(pages, model, terms)[:3]
     limits = []
     if warned:
         item = warned[0]
@@ -268,7 +338,7 @@ def analyze(report, pages):
         if len(warned) > 1:
             summary += f" Всего отклонений: {len(warned)}."
     elif normal:
-        summary = "Все распознанные показатели находятся в пределах, указанных в отчёте."
+        summary = "По статусам и диапазонам в отчёте все распознанные показатели в норме."
     elif labels:
         summary = f"Метка внешней модели: {labels[0]}. Степень отклонения в отчёте не определена."
     else:
@@ -281,9 +351,9 @@ def analyze(report, pages):
         limits.append(NO_ANSWER)
     if warned or labels:
         limits.append("Выход ML-сервиса задаёт гипотезу. Причину подтверждает механик при дефектовке.")
-    causes = _collect(sources, "cause")
-    risks = _collect(sources, "risk")
-    actions = _collect(sources, "action")
+    causes = _collect(sources, "cause", terms)
+    risks = _collect(sources, "risk", terms)
+    actions = _collect(sources, "action", terms)
     if (warned or labels) and not actions:
         actions = ["Сверить модель двигателя и запись проверки, затем передать отчёт механику для дефектовки."]
     return {"model": model, "summary": summary, "severity": severity, "findings": findings,
@@ -292,7 +362,7 @@ def analyze(report, pages):
 
 def _intent(question):
     q = question.lower().replace("ё", "е")
-    if re.search(r"допуск|норматив|как(?:и[ехй]|ой|ов[ыа]?).{0,20}зазор|норм[аыуе]\b|сколько|како[йевы]+.{0,18}зазор|миллиметр", q):
+    if re.search(r"допуск|норматив|как(?:и[ехй]|ой|ов[ыа]?).{0,20}зазор|норм(?:ой|ах|ам|[аыуе])\b|сколько|како[йевы]+.{0,18}зазор|миллиметр", q):
         return "norm"
     if re.search(r"что.{0,12}значит|почему|причин|гипотез|чем вызван", q):
         return "cause"
@@ -324,9 +394,23 @@ def _select_with_model(question, options):
         chosen = json.loads(result["choices"][0]["message"]["content"])
         if isinstance(chosen, list) and all(type(i) is int and 1 <= i <= len(options) for i in chosen):
             return [options[i - 1] for i in dict.fromkeys(chosen[:3])]
-    except (OSError, ValueError, IndexError, TypeError, KeyError, error.URLError):
+    except (OSError, ValueError, IndexError, TypeError, KeyError):
         pass
     return None
+
+
+def _source_reply(pages):
+    lines = [
+        f'{page["source"]}, с. {page["page"]}: {page["title"]}. [{index}]'
+        for index, page in enumerate(pages, 1)
+    ]
+    return {"text": "\n".join(lines), "sources": pages, "mode": "retrieval"}
+
+
+def _page_terms(page):
+    content = [page["title"], page["text"], *page.get("tags", [])]
+    content.extend(fact["text"] for fact in page.get("facts", []))
+    return _tokens(" ".join(content))
 
 
 def answer(report, pages, question, history=None):
@@ -350,16 +434,21 @@ def answer(report, pages, question, history=None):
         if isinstance(history, list):
             for turn in reversed(history[-8:]):
                 if isinstance(turn, dict) and (turn.get("role") == "assistant" or "question" in turn) and turn.get("sources"):
-                    offered = turn["sources"]
-                    confirmed = [p for p in pages if any(isinstance(s, dict) and s.get("source") == p["source"] and s.get("page") == p["page"] for s in offered) and _key(p["model"]) == _key(model)]
+                    offered = {
+                        (source.get("source"), source.get("page"))
+                        for source in turn["sources"] if isinstance(source, dict)
+                    }
+                    confirmed = [
+                        page for page in pages
+                        if (page["source"], page["page"]) in offered and _key(page["model"]) == _key(model)
+                    ]
                     if confirmed:
-                        return {"text": "\n".join(f'{p["source"]}, с. {p["page"]}: {p["title"]}. [{i}]' for i, p in enumerate(confirmed, 1)), "sources": confirmed, "mode": "retrieval"}
+                        return _source_reply(confirmed)
         ranked = _rank(pages, model, context)[:2]
         if ranked:
-            return {"text": "\n".join(f'{p["source"]}, с. {p["page"]}: {p["title"]}. [{i}]' for i, p in enumerate(ranked, 1)), "sources": ranked, "mode": "retrieval"}
+            return _source_reply(ranked)
     # General follow-ups inherit the case. New technical nouns must match a page.
-    filler = _tokens("сначала далее первым очередь делать дальше действия поступить опасно опасность опасен грозит это именно причины причину последствия риски рисков потенциальные возможны возможная возможен может может ли могли означает означать отклонение неисправность нужно нужен данного данных этапе процедуру процедура процедуры следует провести требуется должен быть должна должны быть составлять составляет почему сигнал отчет случае какой какое такое этого этой этих того сколько рублей покажите объясни расскажи рекомендует указано появляется появление возникновение возникает возник появляется характерный характерен проверки проверить норматив нормальный допустимый допустимые допустимы рекомендуемые размер значение величина значит двигателя двигатель действует соблюдать измерить измерения механик механику признака проблемой проблему начать меня есть какими могут связаны связано выполнить выполняется")
-    focus = terms - filler
+    focus = terms - QUESTION_FILLER
     if re.search(r"периодич|интервал|когда.{0,20}(провер|контрол)|как часто|через скольк", q):
         focus.difference_update({"когда", "часто", "через"})
         focus.add("перио")
@@ -372,7 +461,7 @@ def answer(report, pages, question, history=None):
             for turn in reversed(history[-8:]):
                 if isinstance(turn, dict) and (turn.get("role") == "user" or "question" in turn):
                     previous = _string(turn.get("question") or turn.get("content") or turn.get("text"), 1000)
-                    prior_topic = _tokens(previous) - _tokens(model) - filler
+                    prior_topic = _tokens(previous) - _tokens(model) - QUESTION_FILLER
                     if _rank(pages, model, prior_topic):
                         topic = prior_topic
                     break
@@ -382,17 +471,19 @@ def answer(report, pages, question, history=None):
         if focus:
             # Require all technical terms to occur on the same page. This prevents a
             # shared term like "valve" from answering an unrelated torque question.
-            ranked = [p for p in ranked if focus <= _tokens(" ".join((p["title"], p["text"], " ".join(p.get("tags", [])), " ".join(f["text"] for f in p.get("facts", [])))))]
+            ranked = [page for page in ranked if focus <= _page_terms(page)]
     if not ranked:
         return {"text": NO_ANSWER, "sources": [], "mode": "abstain"}
     options = []
     for p in ranked[:4]:
-        facts = _facts(p, intent) if intent else []
-        if p.get("facts") and intent and not facts:
+        facts = _facts(p, intent, focus or topic) if intent else []
+        if intent and not facts:
             continue
-        passages = facts or [p["text"][:1500]]
-        for passage in passages:
-            options.append((passage, p))
+        passages = facts or sorted(_fragments(p), key=lambda fragment: -len(_tokens(fragment) & focus))
+        if not passages:
+            continue
+        for passage in passages[:3]:
+            options.append((passage[:1500], p))
     if not options:
         return {"text": NO_ANSWER, "sources": [], "mode": "abstain"}
     selection = _select_with_model(question, options)
