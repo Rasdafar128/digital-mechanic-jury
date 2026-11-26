@@ -2,8 +2,8 @@
   const { fields, calculate } = MechanicEconomics;
   const find = id => document.getElementById(id);
   const formatter = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 });
-  const results = { netCash: "₽", savedHours: "ч", unitCost: "₽", savedMinutes: "мин", laborValue: "₽", cashValue: "₽", calls: "", totalCosts: "₽", breakEven: "отч./мес.", payback: "мес.", firstYear: "₽" };
-  fields.forEach((field, index) => {
+  const results = { netCash: "₽", cashValue: "₽", savedHours: "ч", unitCost: "₽", laborValue: "₽", calls: "", totalCosts: "₽", payback: "мес.", firstYear: "₽", subscription: "₽", tokenCosts: "₽", contribution: "₽", margin: "%", fallback: "отч." };
+  fields.forEach(field => {
     const label = document.createElement("label");
     label.textContent = field.label;
     label.title = field.hint;
@@ -22,7 +22,7 @@
     unit.textContent = field.unit;
     row.append(input, unit);
     label.append(row);
-    find(index < 3 ? "volume" : index < 8 ? "time" : "cost").append(label);
+    find(field.group).append(label);
   });
   function refresh() {
     const assumptions = {};
@@ -33,15 +33,27 @@
       input.setAttribute("aria-invalid", String(!input.validity.valid));
       if (!input.validity.valid && !invalid) invalid = field.label;
     }
-    find("error").textContent = invalid ? "Проверьте поле «" + invalid + "»." : "";
+    let data;
+    if (!invalid) {
+      try {
+        data = calculate(assumptions);
+      } catch (error) {
+        invalid = error.message;
+      }
+    }
+    find("error").textContent = invalid ? "Проверьте значения. " + invalid + "." : "";
     const changed = fields.some(field => field.initial !== assumptions[field.key]);
-    find("status").textContent = changed ? "Ваш сценарий · расчёт по введённым данным" : "Пример расчёта · сценарные допущения";
-    const data = invalid ? null : calculate(assumptions);
+    find("status").textContent = changed ? "Ваш сценарий · расчёт по введённым данным" : "Пример для пилота · тариф и нагрузка предполагаемые";
     for (const [key, unit] of Object.entries(results)) {
       const value = data?.[key];
-      const missing = key === "unitCost" ? "Нет запросов" : "Не достигается";
+      const missing = { unitCost: "Нет запросов", payback: "Не достигается", margin: "Нет выручки" }[key];
       find(key).textContent = invalid ? "—" : value === null ? missing : formatter.format(value) + (unit ? " " + unit : "");
     }
+    find("duration").textContent = data?.averageMinutes != null
+      ? formatter.format(data.manualMinutes) + " → " + formatter.format(data.averageMinutes) + " мин" : "—";
+    find("tokenUsage").textContent = data ? formatter.format(data.tokensPerSeat) + " / " + formatter.format(assumptions.quota) : "—";
+    find("coverage").textContent = data ? formatter.format(data.served) + " из " + formatter.format(data.demand) : "—";
+    find("revenue").textContent = find("subscription").textContent;
   }
   find("form").addEventListener("submit", event => event.preventDefault());
   find("form").addEventListener("input", refresh);

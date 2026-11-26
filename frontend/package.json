@@ -1,0 +1,15 @@
+{
+  "name": "digital-mechanic-fleet",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "build": "esbuild fleet.jsx --bundle --minify --define:process.env.NODE_ENV='\"production\"' --legal-comments=inline --outfile=../static/fleet.js"
+  },
+  "dependencies": {
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

@@ -1,0 +1,103 @@
+import re
+import unittest
+from unittest.mock import patch
+
+import engine
+from mechanic_languages import PROMPTS
+
+
+class MockVerdict(unittest.TestCase):
+    def setUp(self):
+        self.report = {"vehicle_id": "T100AA77", "session_id": "S-0001",
+                       "engine_model": "ЯМЗ-536", "status": "anomaly",
+                       "anomaly_type": "F01", "anomaly_title": "Клапанный механизм",
+                       "description": "Посторонний звук", "signal_quality": "good",
+                       "confidence": 0.83, "anomaly_score": 0.72}
+        self.pages = engine.demo_pages()
+
+    def test_model_and_status_are_separate(self):
+        result = engine.analyze(self.report, self.pages)
+        self.assertEqual(result["vehicle_id"], self.report["vehicle_id"])
+        self.assertEqual(result["status"], "anomaly")
+        self.assertIn("83%", result["summary"])
+        self.assertEqual(result["diagnosis"], self.report["anomaly_title"])
+        self.assertTrue(result["sources"])
+        self.assertTrue(all(s.get("pdf_page") for s in result["sources"]))
+        self.assertEqual(engine.answer(self.report, self.pages, "Можно ли своим ходом перегнать машину на базу?")["mode"], "abstain")
+
+    def test_check_failed_overrides_any_stale_diagnosis(self):
+        self.report.update(status="check_failed", confidence=None, anomaly_score=None)
+        with patch("engine._corpus_pages", side_effect=AssertionError("bad recordings must not trigger retrieval")):
+            result = engine.analyze(self.report, self.pages)
+            self.assertEqual(result["diagnosis"], "")
+            self.assertFalse(result["causes"] or result["risks"] or result["sources"])
+            answer = engine.answer(self.report, self.pages, "Какой допуск зазора?")
+        for lang in ("ru", "tg", "uz", "hi"):
+            steps = engine.localize(result, lang)["steps"]
+            self.assertEqual(len(steps), 1)
+            self.assertEqual(steps[0]["original"], engine.REPEAT)
+            self.assertEqual(answer["text"], engine.REPEAT)
+            self.assertFalse(answer["sources"])
+
+    def test_normal_is_a_distinct_instruction(self):
+        self.report["status"] = "normal"
+        a = engine.analyze(self.report, self.pages)
+        self.assertEqual(a["severity"], "normal")
+        self.assertEqual(a["actions"], [engine.CONTINUE])
+        self.assertFalse(a["sources"])
+        self.assertTrue(engine.localize(a, "tg")["steps"][0]["translated"])
+
+    def test_untranslated_material_remains_byte_identical(self):
+        answer = {"text": "Новый и неизвестный допуск 0,50–0,65 мм [1]", "sources": self.pages[:1]}
+        res = engine.localize_answer(answer, "hi")
+        self.assertEqual(res["text"], answer["text"])
+        self.assertEqual(res["translation"]["status"], "original")
+        self.assertIs(res["sources"], answer["sources"])
+        with self.assertRaises(ValueError):
+            engine.localize_answer(answer, "sv")
+
+    def test_fixed_questions_retain_manual_and_numbers(self):
+        for i, lang in enumerate(("tg", "uz", "hi")):
+            foreign = PROMPTS["Какой должен быть зазор?"][i]
+            r = engine.answer(self.report, self.pages, foreign)
+            translated = engine.localize_answer(r, lang)
+            self.assertEqual(translated["translation"]["status"], "translated")
+            self.assertEqual(re.findall(r"\d+[,.]\d+", translated["text"]),
+                             re.findall(r"\d+[,.]\d+", r["text"]))
+            self.assertEqual([p["pdf_page"] for p in translated["sources"]], [173])
+
+    def test_documents_are_selected_for_each_engine(self):
+        expected = {
+            "ЯМЗ-236М2": (68, "430–470"), "ЯМЗ-536": (320, "135±15"),
+            "ЗМЗ-5234.10": (137, "98–107,8"), "ЗМЗ-40904.10": (230, "98–107,9"),
+            "ЗМЗ-40905.10": (230, "98–107,9"),
+        }
+        for model, (pdf_page, value) in expected.items():
+            with self.subTest(model=model):
+                report = dict(self.report, engine_model=model)
+                a = engine.answer(report, self.pages, "Какой момент затяжки крышек коренных подшипников?")
+                self.assertIn(value, a["text"])
+                self.assertIn(pdf_page, [s["pdf_page"] for s in a["sources"]])
+                self.assertTrue(all(s["model"] == model for s in a["sources"]))
+
+    def test_incompatible_mock_codes_abstain(self):
+        for model, code, title in [("ЯМЗ-536", "F12", "Зажигание"),
+                                   ("ЗМЗ-5234.10", "F08", "Дизельная топливоподача")]:
+            with self.subTest(model=model):
+                report = dict(self.report, engine_model=model, anomaly_type=code, anomaly_title=title)
+                a = engine.analyze(report, self.pages)
+                self.assertFalse(a["sources"])
+                self.assertFalse(a["causes"])
+
+    def test_nested_custom_diagnosis_and_vehicle(self):
+        report = {"автомобиль": {"id": "A1"}, "record": {"engine_model": "ЯМЗ-536",
+                  "диагноз": {"описание": "Стук клапанного механизма"}}}
+        a = engine.analyze(report, self.pages)
+        self.assertEqual(a["vehicle_id"], "A1")
+        self.assertEqual(a["diagnosis"], "Стук клапанного механизма")
+        self.assertTrue(a["sources"])
+        english = {"vehicle_id": 19, "engine_model": "ЯМЗ-536",
+                   "diagnosis": {"result": {"text": "Valve train knock"}}}
+        b = engine.analyze(english, self.pages)
+        self.assertEqual(b["diagnosis"], "Valve train knock")
+        self.assertIn(215, [p["pdf_page"] for p in b["sources"]])

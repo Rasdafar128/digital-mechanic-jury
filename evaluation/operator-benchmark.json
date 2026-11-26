@@ -1,0 +1,17 @@
+{
+  "synthetic": true,
+  "scenario": "F01, two manual questions, draft, confirmation + official mock TOiR, export, failed check",
+  "transport": "Core app and original ASGI mocks in process. No external LLM, Telegram or TCP.",
+  "operator_count": 1,
+  "repetitions": 20,
+  "python": "3.13.2",
+  "fastapi": "0.128.5",
+  "platform": "Darwin",
+  "architecture": "arm64",
+  "first_cycle_ms": 15.545,
+  "median_cycle_ms": 7.771,
+  "p95_cycle_ms": 8.633,
+  "cpu_seconds_sum": 0.1501,
+  "cpu_ms_per_cycle": 7.503,
+  "peak_process_rss_mib": 67.3
+}

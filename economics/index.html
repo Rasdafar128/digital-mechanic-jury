@@ -7,46 +7,62 @@
   <link rel="stylesheet" href="economics.css">
 </head>
 <body>
-  <header><div class="shell nav"><a href="../">← Цифровой механик</a><a href="unit-economics.xlsx" download>Скачать пример XLSX ↓</a></div></header>
-  <main class="shell">
-    <h1>Экономика пилота</h1>
-    <p class="intro">Сколько стоит разобрать ML-отчёт по двигателю и подготовить заявку на дефектовку? Подставьте объём обращений, время инженера и тарифы своего предприятия.</p>
-    <p class="tag" id="status">Пример расчёта · сценарные допущения</p>
-    <section class="results" aria-label="Результат расчёта">
-      <article class="focus"><h2>Денежный эффект за месяц</h2><strong id="netCash">—</strong><p>После расходов на сервис</p></article>
-      <article><h2>Время инженера</h2><strong id="savedHours">—</strong><p>Баланс часов в месяц</p></article>
-      <article><h2>Стоимость запроса</h2><strong id="unitCost">—</strong><p>С учётом повторных вызовов</p></article>
+<header><div class="shell nav"><a href="../">← Цифровой механик</a><a href="unit-economics.xlsx" download>Скачать пример XLSX ↓</a></div></header>
+<main class="shell">
+  <h1>Экономика подписки</h1>
+  <p class="intro">Как меняются время разбора ML-отчёта, фонд оплаты труда и расходы автопарка при подписке на каждого механика?</p>
+  <p class="tag" id="status">Пример для пилота · тариф и нагрузка предполагаемые</p>
+  <section class="results" aria-label="Экономика покупателя">
+    <article class="focus"><h2>Эффект для автопарка</h2><strong id="netCash">—</strong><p>За месяц после оплаты подписки</p></article>
+    <article><h2>Время на процедуру</h2><strong id="duration">—</strong><p>От отчёта до проверенной заявки, в среднем</p></article>
+    <article><h2>Расчётное сокращение ФОТ</h2><strong id="cashValue">—</strong><p>За месяц при указанной доле оплачиваемых часов</p></article>
+  </section>
+  <div class="layout">
+    <section class="panel"><div class="line"><h2>Параметры пилота</h2><button type="button" id="reset">Вернуть пример</button></div>
+      <form id="form" novalidate>
+        <fieldset><legend>Подписка на механика</legend><div id="tariff" class="fields"></div></fieldset>
+        <fieldset><legend>Объём работы и токены</legend><div id="volume" class="fields"></div></fieldset>
+        <fieldset><legend>Расходы и время автопарка</legend><div id="time" class="fields"></div></fieldset>
+        <fieldset><legend>Затраты оператора сервиса</legend><div id="cost" class="fields"></div></fieldset>
+      </form><p id="error" role="status"></p>
     </section>
-    <div class="layout">
-      <section class="panel"><div class="line"><h2>Параметры</h2><button type="button" id="reset">Вернуть пример</button></div>
-        <form id="form" novalidate>
-          <fieldset><legend>Нагрузка и качество</legend><div id="volume" class="fields"></div></fieldset>
-          <fieldset><legend>Работа инженера</legend><div id="time" class="fields"></div></fieldset>
-          <fieldset><legend>Расходы на сервис</legend><div id="cost" class="fields"></div></fieldset>
-        </form><p id="error" role="status"></p>
+    <aside>
+      <section class="panel"><h2>Охват подписки</h2>
+        <dl>
+          <div><dt>Расход токенов одного места</dt><dd id="tokenUsage">—</dd></div>
+          <div><dt>Процедуры с помощником в месяц</dt><dd id="coverage">—</dd></div>
+          <div><dt>Ручная обработка сверх квот</dt><dd id="fallback">—</dd></div>
+        </dl>
       </section>
-      <aside>
-        <section class="panel"><h2>Из чего складывается эффект</h2>
-          <dl id="breakdown">
-            <div><dt>Время на одном отчёте</dt><dd id="savedMinutes">—</dd></div>
-            <div><dt>Стоимость высвобожденного времени</dt><dd id="laborValue">—</dd></div>
-            <div><dt>Денежная часть эффекта до затрат</dt><dd id="cashValue">—</dd></div>
-            <div><dt>Запросов за месяц</dt><dd id="calls">—</dd></div>
-            <div><dt>Расходы сервиса за месяц</dt><dd id="totalCosts">—</dd></div>
-            <div><dt>Порог безубыточности</dt><dd id="breakEven">—</dd></div>
-            <div><dt>Окупаемость внедрения</dt><dd id="payback">—</dd></div>
-            <div><dt>Эффект первого года с внедрением</dt><dd id="firstYear">—</dd></div>
-          </dl>
-        </section>
-        <details class="panel"><summary>Как проверить на пилоте</summary>
-          <p>Для одной партии обезличенных ML-отчётов сравните ручную обработку и работу с помощником. Распределите однотипные случаи между инженерами в случайном порядке. Запишите длительность до готовой проверенной заявки, все правки и возвраты к ручной работе.</p>
-          <p>Эксперт отмечает, подтверждены ли выводы отчётом, найдено ли верное руководство и принята ли заявка. Из журнала берутся все вызовы сервиса, включая повторные. Из биллинга берутся расходы за тот же период.</p>
-          <p>Рубли возникают при подтверждённом сокращении переработок, подрядных часов или других расходов. Для оценки только высвобождённой мощности установите денежную долю 0%. Дополнительную работу при замедлении оцениваем по полной ставке.</p>
-          <p>Внедрение в примере занимает 40 часов по 1 500 ₽, включая установку, загрузку руководств и обучение. В первом году учитываем эти затраты один раз. Эффект от простоя техники требует отдельных наблюдений. XLSX содержит исходный пример и формулы для редактирования.</p>
-        </details>
-      </aside>
-    </div>
-  </main>
-  <script src="model.js"></script><script src="view.js"></script>
+      <section class="panel"><h2>Выгода автопарка</h2>
+        <dl>
+          <div><dt>Высвобождённое время за месяц</dt><dd id="savedHours">—</dd></div>
+          <div><dt>Стоимость высвобождённого времени</dt><dd id="laborValue">—</dd></div>
+          <div><dt>Плата за все места в месяц</dt><dd id="subscription">—</dd></div>
+          <div><dt>Окупаемость внедрения</dt><dd id="payback">—</dd></div>
+          <div><dt>Эффект первого года с внедрением</dt><dd id="firstYear">—</dd></div>
+        </dl>
+      </section>
+      <section class="panel"><h2>Экономика оператора</h2>
+        <dl>
+          <div><dt>Выручка от подписок в месяц</dt><dd id="revenue">—</dd></div>
+          <div><dt>Все запросы за месяц</dt><dd id="calls">—</dd></div>
+          <div><dt>Переменные расходы на токены</dt><dd id="tokenCosts">—</dd></div>
+          <div><dt>Расходы на эксплуатацию за месяц</dt><dd id="totalCosts">—</dd></div>
+          <div><dt>Себестоимость одного запроса</dt><dd id="unitCost">—</dd></div>
+          <div><dt>Доход после расходов на эксплуатацию</dt><dd id="contribution">—</dd></div>
+          <div><dt>Доля в выручке</dt><dd id="margin">—</dd></div>
+        </dl>
+      </section>
+      <details class="panel"><summary>Допущения и проверка на пилоте</summary>
+        <p>Цена и квота — гипотеза тарифа. Модель предполагает одинаковую нагрузку на каждого механика и отдельную квоту места на входные и выходные токены. Охват оценивается по среднему расходу на полный отчёт. Всё сверх квоты обрабатывается вручную, без доплаты.</p>
+        <p>Механик учитывает полную длительность от получения отчёта до проверенной заявки. В среднем участвуют принятые заявки, отклонённые заявки с повторной ручной работой и полностью ручные процедуры сверх квоты.</p>
+        <p>Для проверки ФОТ сопоставьте табели и выплаты за сверхурочные по сравнимым сменам. При фиксированной зарплате и прежнем числе оплачиваемых часов ставьте денежную долю 0%. Отрицательный баланс времени оценивается по полной часовой ставке.</p>
+        <p>Оператор записывает запросы и расход токенов из журналов модели, оплаченные GPU-часы, счета API и хостинга. Финансовый результат оператора показан до налогов, продаж и разработки. Внедрение у покупателя в примере стоит 60 000 ₽ за 40 часов работы по 1 500 ₽.</p>
+      </details>
+    </aside>
+  </div>
+</main>
+<script src="model.js"></script><script src="view.js"></script>
 </body>
 </html>

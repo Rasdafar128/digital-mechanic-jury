@@ -1,0 +1,180 @@
+"""Fixed multilingual maintenance phrases. Unknown source material is shown in Russian."""
+import re
+
+LANGUAGES = ("ru", "tg", "uz", "hi")
+CHECK_MODEL = "Сверьте модель и модификацию двигателя с паспортом машины."
+SAVE = "Запишите результаты проверки и укажите страницу руководства в заявке на дефектовку."
+NEED_MANUAL = "Добавьте страницу руководства для модели двигателя и повторите разбор."
+COLD = "Впуск: 0,30–0,40 мм. Выпуск: 0,40–0,50 мм. Для регулировки двигатель должен быть холодным или остановленным не менее часа."
+MISSING = "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации."
+
+# Values are Tajik, Uzbek (Latin) and Hindi, in that order. All numeric values and
+# equipment designations remain unchanged. Keys are the exact authored source text.
+PHRASES = {
+    "Повторите запись двигателя и запустите проверку снова.": (
+        "Садои муҳаррикро дубора сабт кунед ва санҷишро аз нав оғоз намоед.",
+        "Dvigatel ovozini qayta yozib oling va tekshiruvni yana boshlang.",
+        "इंजन की आवाज़ दोबारा रिकॉर्ड करें और जाँच फिर से शुरू करें।"),
+    "Продолжайте эксплуатацию в штатном режиме.": (
+        "Истифодаро ба таври муқаррарӣ идома диҳед.",
+        "Odatdagi tartibda foydalanishni davom ettiring.",
+        "सामान्य रूप से संचालन जारी रखें।"),
+    "Передайте автомобиль механику для дефектовки.": (
+        "Мошинро ба механик барои муайян кардани нуқсон супоред.",
+        "Nosozlikni aniqlash uchun avtomobilni mexanikka topshiring.",
+        "खराबी की जाँच के लिए वाहन मैकेनिक को सौंपें।"),
+    "Данных для решения о перегоне своим ходом недостаточно. Передайте автомобиль механику для дефектовки.": (
+        "Барои қарор дар бораи ба база рондани мошин маълумот намерасад. Мошинро ба механик барои муайян кардани нуқсон супоред.",
+        "Avtomobilni bazaga oʻz yurishida olib borish haqida qaror uchun maʼlumot yetarli emas. Nosozlikni aniqlash uchun avtomobilni mexanikka topshiring.",
+        "वाहन को स्वयं चलाकर बेस तक ले जाने का निर्णय लेने के लिए जानकारी अपर्याप्त है। खराबी की जाँच के लिए वाहन मैकेनिक को सौंपें।"),
+    "При потере мощности проверить подачу топлива, угол опережения впрыскивания и состояние форсунок. Описанные причины требуют проверки.": (
+        "Ҳангоми кам шудани иқтидор таъминоти сӯзишворӣ, кунҷи пешакии пошиш ва ҳолати форсункаҳоро санҷед. Сабабҳои зикршуда бояд санҷида шаванд.",
+        "Quvvat pasayganda yonilgʻi uzatilishini, purkashning ilgarilatish burchagini va forsunkalar holatini tekshiring. Koʻrsatilgan sabablar tekshiruvni talab qiladi.",
+        "शक्ति कम होने पर ईंधन आपूर्ति, इंजेक्शन एडवांस कोण और इंजेक्टरों की स्थिति जाँचें। इन संभावित कारणों की पुष्टि जाँच से करें।"),
+    "Ранний впрыск может вызывать стук двигателя. Руководство указывает регулировку угла опережения впрыскивания.": (
+        "Пошиши бармаҳал метавонад боиси тақ-тақи муҳаррик гардад. Дар дастур танзими кунҷи пешакии пошиш зикр шудааст.",
+        "Erta purkash dvigatelda taqillashga sabab boʻlishi mumkin. Qoʻllanmada purkashning ilgarilatish burchagini sozlash koʻrsatilgan.",
+        "समय से पहले ईंधन इंजेक्शन होने से इंजन में खटखटाहट हो सकती है। निर्देशिका में इंजेक्शन एडवांस कोण के समायोजन का उल्लेख है।"),
+    "При обслуживании или замене хотя бы одной форсунки все регулируют на 22,6+0,8 МПа. Эксплуатационный предел снижения давления начала впрыскивания — 18,1 МПа.": (
+        "Ҳангоми хизматрасонӣ ё иваз кардани ҳадди ақал як форсунка ҳамаи форсункаҳоро ба 22,6+0,8 МПа танзим мекунанд. Ҳадди поёнии фишори оғози пошиш ҳангоми истифода 18,1 МПа аст.",
+        "Kamida bitta forsunkaga xizmat koʻrsatilganda yoki u almashtirilganda barcha forsunkalar 22,6+0,8 МПа ga sozlanadi. Ishlatish paytida purkash boshlanishi bosimining quyi chegarasi 18,1 МПа.",
+        "एक भी इंजेक्टर की सर्विस या बदली होने पर सभी इंजेक्टर 22,6+0,8 МПа पर सेट किए जाते हैं। संचालन के दौरान इंजेक्शन शुरू होने के दबाव की निचली सीमा 18,1 МПа है।"),
+    "Нарушения топливоподачи перечислены среди причин потери мощности двигателя.": (
+        "Халал дар таъминоти сӯзишворӣ яке аз сабабҳои кам шудани иқтидори муҳаррик аст.",
+        "Yonilgʻi uzatilishidagi nosozliklar dvigatel quvvati pasayishining sabablari qatorida keltirilgan.",
+        "ईंधन आपूर्ति में खराबी को इंजन की शक्ति कम होने के कारणों में गिना गया है।"),
+    CHECK_MODEL: (
+        "Модел ва навъи муҳаррикро бо шиносномаи мошин муқоиса кунед.",
+        "Dvigatel modeli va modifikatsiyasini avtomobil pasporti bilan solishtiring.",
+        "इंजन के मॉडल और वेरिएंट का वाहन के तकनीकी दस्तावेज़ से मिलान करें।"),
+    SAVE: (
+        "Натиҷаҳои санҷишро сабт кунед ва дар дархост барои муайян кардани нуқсон саҳифаи дастурро нишон диҳед.",
+        "Tekshiruv natijalarini yozing va nuqsonni aniqlash buyurtmasida qoʻllanma sahifasini koʻrsating.",
+        "जाँच के परिणाम दर्ज करें और खराबी की जाँच के अनुरोध में निर्देशिका का पृष्ठ लिखें।"),
+    NEED_MANUAL: (
+        "Саҳифаи дастури модели муҳаррикро илова карда, таҳлилро такрор кунед.",
+        "Shu dvigatel modelining qoʻllanmasidan sahifa qoʻshing va tahlilni takrorlang.",
+        "इस इंजन मॉडल की निर्देशिका का पृष्ठ जोड़ें और विश्लेषण दोहराएँ।"),
+    MISSING: (
+        "Дар саҳифаҳои дастрас барои ин муҳаррик тасдиқ ёфт нашуд. Саҳифаи дастури навъи дахлдорро илова кунед.",
+        "Bu dvigatel uchun mavjud sahifalarda tasdiq topilmadi. Tegishli modifikatsiya qoʻllanmasidan sahifa qoʻshing.",
+        "इस इंजन के उपलब्ध पृष्ठों में इसकी पुष्टि नहीं मिली। संबंधित वेरिएंट की निर्देशिका का पृष्ठ जोड़ें।"),
+    COLD: (
+        "Воридшавӣ: 0,30–0,40 мм. Хориҷшавӣ: 0,40–0,50 мм. Барои танзим муҳаррик бояд сард бошад ё аз хомӯш кардани он на кам аз як соат гузашта бошад.",
+        "Kiritish: 0,30–0,40 мм. Chiqarish: 0,40–0,50 мм. Sozlash uchun dvigatel sovuq boʻlishi yoki oʻchirilganiga kamida bir soat boʻlgan boʻlishi kerak.",
+        "इनलेट: 0,30–0,40 мм। एग्जॉस्ट: 0,40–0,50 мм। समायोजन के लिए इंजन ठंडा होना चाहिए या उसे बंद किए कम से कम एक घंटा बीत चुका होना चाहिए।"),
+    "Проверить затяжку гайки регулировочного винта и зазор в клапанном механизме.": (
+        "Маҳкамии гайкаи винти танзимкунанда ва фосилаи механизми клапанҳоро санҷед.",
+        "Rostlash vinti gaykasining mahkamligini va klapan mexanizmidagi tirqishni tekshiring.",
+        "एडजस्टिंग स्क्रू के नट की कसावट और वाल्व तंत्र के क्लियरेंस की जाँच करें।"),
+    "Возможны нарушение регулировки зазора и ослабление гайки регулировочного винта.": (
+        "Танзими фосила метавонад вайрон шуда бошад ё гайкаи винти танзимкунанда суст шуда бошад.",
+        "Tirqish sozlamasi buzilgan yoki rostlash vintining gaykasi boʻshashgan boʻlishi mumkin.",
+        "संभावित कारण क्लियरेंस की गलत सेटिंग और एडजस्टिंग स्क्रू के नट का ढीला होना हैं।"),
+    "Большой зазор увеличивает ударную нагрузку и износ деталей ГРМ.": (
+        "Фосилаи калон сарбории зарбавӣ ва фарсудашавии қисмҳои механизми тақсимоти газро зиёд мекунад.",
+        "Katta tirqish zarb yuklamasini va gaz taqsimlash mexanizmi detallarining yeyilishini oshiradi.",
+        "अधिक क्लियरेंस से वाल्व तंत्र के पुर्जों पर आघात भार और घिसाव बढ़ते हैं।"),
+    "Контролировать зазоры при первом ТО-2 и далее через одно ТО-2.": (
+        "Фосилаҳоро ҳангоми аввалин ТО-2 ва баъд дар ҳар дуюмин ТО-2 санҷед.",
+        "Tirqishlarni birinchi ТО-2 da va undan keyin har ikkinchi ТО-2 da tekshiring.",
+        "पहली ТО-2 सर्विस में और उसके बाद हर दूसरी ТО-2 सर्विस में क्लियरेंस जाँचें।"),
+    "Утечки во впускном или выпускном тракте также могут создавать посторонний шум.": (
+        "Ихроҷ аз роҳи воридшавӣ ё хориҷшавӣ низ метавонад садои ғайримуқаррарӣ ба вуҷуд орад.",
+        "Kiritish yoki chiqarish yoʻlidagi sizish ham begona shovqinga sabab boʻlishi mumkin.",
+        "इनटेक या एग्जॉस्ट मार्ग में रिसाव से भी असामान्य आवाज़ आ सकती है।"),
+    "Среди возможных причин вибрации — форсунки, дисбаланс, гаситель колебаний и крепление двигателя.": (
+        "Аз сабабҳои эҳтимолии ларзиш форсункаҳо, номувозинатӣ, хомӯшкунандаи ларзиш ва маҳкамкунии муҳаррик мебошанд.",
+        "Tebranishga forsunkalar, nomuvozanat, tebranish soʻndirgichi yoki dvigatel mahkamlagichlari sabab boʻlishi mumkin.",
+        "कंपन के संभावित कारणों में इंजेक्टर, असंतुलन, वाइब्रेशन डैम्पर और इंजन की माउंटिंग शामिल हैं।"),
+    "При подозрении на форсунку выполнить диагностический тест № 10 по руководству.": (
+        "Агар ба форсунка шубҳа бошад, мувофиқи дастур санҷиши ташхисии № 10-ро иҷро кунед.",
+        "Forsunkadan shubhalansangiz, qoʻllanma boʻyicha № 10 diagnostika sinovini bajaring.",
+        "इंजेक्टर में खराबी का संदेह हो तो निर्देशिका के अनुसार डायग्नोस्टिक टेस्ट № 10 करें।"),
+    "Для прогретого двигателя при 80–100 °C приведены 400–635 кПа на номинальных оборотах и минимум 100 кПа при 700±50 об/мин. Для длительно эксплуатируемого двигателя нижние границы отдельно указаны как 300 и 60 кПа соответственно.": (
+        "Барои муҳаррики гармшуда дар 80–100 °C фишор дар гардиши номиналӣ 400–635 кПа ва дар 700±50 об/мин на кам аз 100 кПа нишон дода шудааст. Барои муҳаррики муддати дароз истифодашуда ҳадҳои поёнӣ мутаносибан 300 ва 60 кПа мебошанд.",
+        "80–100 °C gacha qizigan dvigatel uchun nominal aylanishda 400–635 кПа, 700±50 об/мин da esa kamida 100 кПа koʻrsatilgan. Uzoq ishlatilgan dvigatel uchun quyi chegaralar tegishlicha 300 va 60 кПа.",
+        "80–100 °C तक गर्म इंजन के लिए नाममात्र गति पर 400–635 кПа और 700±50 об/мин पर कम से कम 100 кПа दिए गए हैं। लंबे समय से चल रहे इंजन के लिए निचली सीमाएँ क्रमशः 300 और 60 кПа हैं।"),
+}
+
+PROMPTS = {
+    "Какие причины возможны?": ("Сабабҳои эҳтимолӣ кадоманд?", "Qanday sabablar boʻlishi mumkin?", "संभावित कारण क्या हैं?"),
+    "Какие проверки провести?": ("Кадом санҷишҳоро гузаронам?", "Qanday tekshiruvlar oʻtkazish kerak?", "कौन सी जाँच करनी चाहिए?"),
+    "Чем это опасно?": ("Ин чӣ хатар дорад?", "Bu nimasi bilan xavfli?", "इसमें क्या जोखिम है?"),
+    "Какой должен быть зазор?": ("Фосила бояд чӣ қадар бошад?", "Tirqish qancha boʻlishi kerak?", "क्लियरेंस कितना होना चाहिए?"),
+}
+
+
+def checked_language(code):
+    if not isinstance(code, str) or code not in LANGUAGES:
+        raise ValueError("Доступны языки ru, tg, uz, hi.")
+    return code
+
+
+def normalized_question(question):
+    def key(value):
+        value = re.sub(r"[?!.,।]+$", "", value.strip().casefold())
+        return re.sub(r"['’‘ʻʼ`]", "'", value)
+
+    lookup = key(question)
+    for ru, variants in PROMPTS.items():
+        if any(key(variant) == lookup for variant in variants):
+            return ru
+    return question
+
+
+def _phrase(text, language):
+    if language == "ru":
+        return text, False
+    match = re.fullmatch(r"(.*?)(\s+\[\d+\])?", text.strip())
+    if not match or match[1] not in PHRASES:
+        return text, False
+    translated = PHRASES[match[1]][LANGUAGES.index(language) - 1]
+    return translated + (match[2] or ""), True
+
+
+def _status(flags, language):
+    if language == "ru" or not any(flags):
+        return "original"
+    return "translated" if all(flags) else "partial"
+
+
+def localize(analysis, language):
+    language = checked_language(language)
+    pages = analysis["sources"]
+    steps = []
+
+    def step(original, sources):
+        text, translated = _phrase(original, language)
+        steps.append({"text": text, "original": original, "translated": translated, "sources": sources})
+
+    outcome = analysis.get("status")
+    if outcome in ("check_failed", "normal"):
+        for action in analysis["actions"]:
+            step(action, [])
+    else:
+        step(CHECK_MODEL, [])
+    if outcome not in ("check_failed", "normal") and pages:
+        for page in pages:
+            for fact in page.get("facts", []):
+                if fact["kind"] == "norm":
+                    step(fact["text"], [page])
+        for original in analysis["actions"]:
+            citation = re.search(r"\s*\[(\d+)\]\s*$", original)
+            source_index = int(citation[1]) - 1 if citation else -1
+            step(original, [pages[source_index]] if 0 <= source_index < len(pages) else [])
+        step(SAVE, [])
+    elif outcome not in ("check_failed", "normal"):
+        step(NEED_MANUAL, [])
+    return {"language": language, "original_language": "ru", "steps": steps,
+            "status": _status([s["translated"] for s in steps], language)}
+
+
+def localize_answer(answer, language):
+    language = checked_language(language)
+    original = answer["text"]
+    rendered = [_phrase(line, language) for line in original.split("\n\n")]
+    status = _status([found for _, found in rendered], language)
+    return {**answer, "original_text": original, "language": language,
+            "text": "\n\n".join(text for text, _ in rendered),
+            "translation": {"language": language, "status": status, "original_text": original}}

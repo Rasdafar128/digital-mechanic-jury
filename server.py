@@ -4,6 +4,7 @@ import mimetypes
 import os
 import re
 import secrets
+import shutil
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
@@ -13,10 +14,35 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import engine
+import agent_tools
+import neuro_api
+import order_delivery
 
 ROOT = Path(__file__).resolve().parent
 MAX_BYTES = 1024 * 1024
 JSON = "application/json; charset=utf-8"
+
+
+WEB_ASSETS = {"/": "static/index.html", "/index.html": "static/index.html",
+                          "/fleet.js": "static/fleet.js", "/app.js": "static/app.js", "/style.css": "static/style.css",
+                          "/static/app.js": "static/app.js", "/static/style.css": "static/style.css",
+                          "/economics/": "economics/index.html",
+                          "/economics/model.js": "economics/model.js",
+                          "/economics/view.js": "economics/view.js",
+                          "/economics/economics.css": "economics/economics.css",
+                          "/economics/index.html": "economics/index.html",
+                          "/economics/unit-economics.xlsx": "economics/unit-economics.xlsx",
+                          "/demo/pitch.mp4": "demo/pitch.mp4", "/demo/": "demo/index.html", "/demo/demo.mp4": "demo/demo.mp4"}
+
+
+def web_file(path):
+    if path in WEB_ASSETS:
+        return ROOT / WEB_ASSETS[path]
+    manual = re.fullmatch(r"/manuals/([a-zA-Z0-9_-]+)\.pdf", path)
+    if manual:
+        import corpus
+        return corpus.manual_file(manual.group(1))
+    return None
 
 
 def installed_pages():
@@ -53,6 +79,8 @@ def connect():
             id INTEGER PRIMARY KEY, case_id TEXT NOT NULL, question TEXT NOT NULL,
             answer TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS deliveries (case_id TEXT PRIMARY KEY, record TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, case_id TEXT, at TEXT, tool TEXT, outcome TEXT);
         CREATE INDEX IF NOT EXISTS by_case ON turns(case_id);
     """)
     return db
@@ -79,7 +107,28 @@ def turns(db, key):
 def snapshot(db, row):
     return dict(id=row["id"], created_at=row["created"], report=json.loads(row["report"]),
                 analysis=json.loads(row["analysis"]), ticket=json.loads(row["ticket"] or "null"),
-                messages=turns(db, row["id"]))
+                messages=turns(db, row["id"]), delivery=order_delivery.read_delivery(db, row["id"]))
+
+
+def vehicle_history(db, owner, asset):
+    if not asset:
+        return {"asset_id": None, "cases": [], "sessions": []}
+    previous = []
+    for res in db.execute("SELECT * FROM cases WHERE owner=? ORDER BY created DESC,rowid DESC", (owner,)):
+        r = json.loads(res["report"])
+        if (r.get("vehicle_id") or r.get("vehicle") or r.get("asset_id")) != asset:
+            continue
+        t = json.loads(res["ticket"] or "{}")
+        receipt = order_delivery.read_delivery(db, res["id"]) or {}
+        previous.append({"id": res["id"], "created_at": res["created"], "summary": json.loads(res["analysis"])["summary"],
+                         "ticket_status": t.get("status"), "receipt_id": receipt.get("receipt_id")})
+    sessions = next((v["sessions"] for v in neuro_api.fleet() if v["vehicle_id"] == asset), [])
+    return {"asset_id": asset, "cases": previous, "sessions": sessions}
+
+
+def record_event(db, key, tool, outcome):
+    with db:
+        db.execute("INSERT INTO audit(case_id,at,tool,outcome) VALUES(?,?,?,?)", (key, now(), tool, outcome))
 
 
 def api(method, path, payload, owner):
@@ -88,12 +137,27 @@ def api(method, path, payload, owner):
             with closing(connect()) as db:
                 db.execute("SELECT 1")
             return 200, {"status": "ok"}
+        history_path = re.fullmatch(r"/api/fleet/([A-Za-zА-Яа-я0-9_-]{1,80})/history", path)
+        if history_path:
+            with closing(connect()) as db:
+                return 200, vehicle_history(db, owner, history_path.group(1))
+        if path == "/api/fleet":
+            return 200, {"vehicles": neuro_api.fleet(), "modes": neuro_api.modes()}
         if path == "/api/demo":
             return 200, {"report": engine.demo_report()}
     if not isinstance(payload, dict):
         raise RequestError(400, "Тело запроса должно быть объектом JSON.")
     if len(encode(payload).encode()) > MAX_BYTES:
         raise RequestError(413, "Предел размера запроса — 1 МБ.")
+    if method == "POST" and path == "/api/diagnose":
+        vehicle, session = payload.get("vehicle_id"), payload.get("session_id")
+        if not all(isinstance(v, str) and len(v) <= 80 and v.strip() for v in (vehicle, session)):
+            raise RequestError(422, "Укажите машину и сессию диагностики.")
+        report = neuro_api.diagnose(vehicle, session)
+        status, case = api("POST", "/api/cases", {"report": report}, owner)
+        with closing(connect()) as db:
+            record_event(db, case["id"], "diagnose", report["status"])
+        return status, case
     with closing(connect()) as db:
         if method == "POST" and path == "/api/cases":
             report = payload.get("report")
@@ -114,13 +178,26 @@ def api(method, path, payload, owner):
                 db.execute("INSERT INTO cases VALUES(?,?,?,?,?,?,NULL)",
                            (key, owner, now(), encode(report), encode(analysis), encode(pages)))
             return 201, snapshot(db, case_row(db, owner, key))
-        match = re.fullmatch(r"/api/cases/([0-9a-f]{16})(?:/(chat|draft|confirm|ticket\.json))?", path)
+        match = re.fullmatch(r"/api/cases/([0-9a-f]{16})(?:/(chat|draft|confirm|deliver|instruction|history|ticket\.json))?", path)
         if not match:
             raise RequestError(404, "Маршрут не найден.")
         key, action = match.groups()
         row = case_row(db, owner, key)
         if method == "GET" and not action:
             return 200, snapshot(db, row)
+        report = json.loads(row["report"])
+        asset_id = report.get("vehicle_id") or report.get("vehicle") or report.get("asset_id")
+        if method == "GET" and action == "history":
+            return 200, vehicle_history(db, owner, asset_id)
+        if method == "POST" and action == "instruction":
+            return 200, engine.localize(json.loads(row["analysis"]), payload.get("language", "ru"))
+        if method == "POST" and action == "deliver":
+            if not db.execute("SELECT 1 FROM audit WHERE case_id=? AND tool='diagnose' LIMIT 1", (key,)).fetchone():
+                raise RequestError(409, "Для передачи в ТОиР выполните диагностику машины из парка.")
+            delivery = order_delivery.deliver(db, key, json.loads(row["report"]), json.loads(row["analysis"]),
+                                              json.loads(row["ticket"] or "null"))
+            record_event(db, key, "toir", delivery["status"])
+            return (200 if delivery["status"] == "delivered" else 202), {"delivery": delivery}
         if method == "POST" and action == "chat":
             question = payload.get("question")
             if not isinstance(question, str) or not 1 <= len(question.strip()) <= 2000:
@@ -128,11 +205,35 @@ def api(method, path, payload, owner):
             history = turns(db, key)
             if len(history) >= 80:
                 raise RequestError(429, "Достигнут лимит вопросов для этого разбора.")
-            result = engine.answer(json.loads(row["report"]), json.loads(row["pages"]),
-                                   question.strip(), history=[entry for turn in history[-8:] for entry in (
-                                       {"role": "user", "content": turn["question"]},
-                                       {"role": "assistant", "text": turn["text"], "sources": turn["sources"]},
-                                   )])
+            report = json.loads(row["report"])
+            pages = json.loads(row["pages"])
+            tool = agent_tools.choose(question)
+            if tool == "diagnose" and not (report.get("vehicle_id") and report.get("session_id")):
+                tool = "manual"
+            def read_manual():
+                return engine.answer(report, pages, question.strip(), history=[
+                    entry for turn in history[-8:] for entry in (
+                        {"role": "user", "content": turn["question"]},
+                        {"role": "assistant", "text": turn["text"], "sources": turn["sources"]})])
+            def fresh_diagnosis():
+                _, case = api("POST", "/api/diagnose", report, owner)
+                return {"text": case["analysis"]["summary"], "sources": case["analysis"]["sources"],
+                        "case_id": case["id"], "mode": "report"}
+            def make_draft():
+                _, result = api("POST", f"/api/cases/{key}/draft", {}, owner)
+                return {"text": "Черновик " + result["ticket"]["id"] + " готов. Проверьте работы в разделе «Заявка ТОиР».",
+                        "sources": [], "mode": "draft", **result}
+            def history_summary():
+                h = vehicle_history(db, owner, asset_id)
+                lines = [f"{v['session_id']} · {v['status']}" for v in h["sessions"]]
+                return {"text": "История диагностик по машине: " + (", ".join(lines) or "проверок в парке нет")
+                        + f". Разборов в вашей сессии: {len(h['cases'])}.", "sources": [], "mode": "history"}
+            registry = {"manual": read_manual, "diagnose": fresh_diagnosis, "draft": make_draft, "history": history_summary}
+            result = registry[tool]()
+            if payload.get("language", "ru") != "ru":
+                result = engine.localize_answer(result, payload["language"])
+            result["tool"] = tool
+            record_event(db, key, "chat." + tool, result["mode"])
             with db:
                 db.execute("INSERT INTO turns(case_id, question, answer) VALUES(?,?,?)",
                            (key, question.strip(), encode(result)))
@@ -145,6 +246,8 @@ def api(method, path, payload, owner):
                 if action == "draft" and ticket is None:
                     a = json.loads(row["analysis"])
                     report = json.loads(row["report"])
+                    if report.get("status") in {"normal", "check_failed"}:
+                        raise RequestError(409, "Заявка на дефектовку доступна при выявленном отклонении.")
                     asset = report.get("vehicle") or report.get("asset_id") or report.get("vehicle_id")
                     ticket = {"id": "DM-" + key[:10].upper(), "status": "draft",
                               "created_at": now(), "schema_version": 1,
@@ -155,6 +258,9 @@ def api(method, path, payload, owner):
                                        "risks": a["risks"],
                                        "findings": a["findings"], "actions": a["actions"],
                                        "sources": a["sources"], "limitations": a["limitations"]}}
+                    if report.get("status") == "anomaly" and db.execute(
+                            "SELECT 1 FROM audit WHERE case_id=? AND tool='diagnose' LIMIT 1", (key,)).fetchone():
+                        ticket["toir_payload"] = order_delivery.payload_for(report, a)
                 if action == "confirm":
                     if ticket is None or payload.get("ticket_id") != ticket["id"]:
                         raise RequestError(409, "Сначала откройте актуальный черновик.")
@@ -173,7 +279,7 @@ def api(method, path, payload, owner):
 def dispatch(method, path, payload, owner):
     try:
         status, obj = api(method, path, payload, owner)
-    except RequestError as exc:
+    except (RequestError, order_delivery.DeliveryError, neuro_api.NeuroError) as exc:
         status, obj = exc.status, {"error": str(exc)}
     except (ValueError, RecursionError) as exc:
         status, obj = 400, {"error": str(exc)[:250]}
@@ -199,6 +305,22 @@ class Handler(BaseHTTPRequestHandler):
         attachment = None
         content_range = None
         try:
+            if self.command == "GET" and path.startswith("/manuals/"):
+                target = web_file(path)
+                if not target or not target.is_file():
+                    raise RequestError(404, "Руководство отсутствует на этом стенде.")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/pdf")
+                self.send_header("Content-Length", str(target.stat().st_size))
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Cache-Control", "private, max-age=3600")
+                self.end_headers()
+                try:
+                    with target.open("rb") as stream:
+                        shutil.copyfileobj(stream, self.wfile, length=128 * 1024)
+                except (ConnectionResetError, BrokenPipeError):
+                    pass
+                return
             if path.startswith("/api/"):
                 data = {}
                 if self.command == "POST":
@@ -219,17 +341,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_header("Content-Length", "0")
                     self.end_headers()
                     return
-                static = {"/": "static/index.html", "/index.html": "static/index.html",
-                          "/app.js": "static/app.js", "/style.css": "static/style.css",
-                          "/static/app.js": "static/app.js", "/static/style.css": "static/style.css",
-                          "/economics/": "economics/index.html",
-                          "/economics/model.js": "economics/model.js",
-                          "/economics/view.js": "economics/view.js",
-                          "/economics/economics.css": "economics/economics.css",
-                          "/economics/index.html": "economics/index.html",
-                          "/economics/unit-economics.xlsx": "economics/unit-economics.xlsx",
-                          "/demo/pitch.mp4": "demo/pitch.mp4", "/demo/": "demo/index.html", "/demo/demo.mp4": "demo/demo.mp4"}
-                target = ROOT / static[path] if path in static else None
+                target = web_file(path)
                 if target is None or not target.is_file():
                     raise RequestError(404, "Файл не найден.")
                 status, kind = 200, mimetypes.guess_type(target.name)[0] or "application/octet-stream"
@@ -280,4 +392,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    import sys
+    if "--stack" in sys.argv[1:]:
+        from runtime_stack import serve
+        serve()
+        sys.exit(0)
     ThreadingHTTPServer((os.getenv("BIND", "0.0.0.0"), int(os.getenv("PORT", "8080"))), Handler).serve_forever()

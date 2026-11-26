@@ -1,17 +1,56 @@
-<!doctype html><html lang="ru"><meta charset="utf-8"><title>Цифровой механик · описание решения</title>
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Цифровой механик — решение по ТЗ v6 НейроДВС</title>
 <style>
-@page{size:A4;margin:17mm 17mm 15mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#192c26;margin:0;font-size:11pt;line-height:1.38}header{border-top:7pt solid #284d3d;padding-top:12pt}header small{font-size:9pt;letter-spacing:1pt;color:#415d4c}h1{font-size:33pt;letter-spacing:-1.3pt;margin:5pt 0}h2{font-size:13pt;margin:12pt 0 3pt}p{margin:3pt 0}section{display:flex;gap:14pt;margin:12pt 0;border-block:1px solid #adbbb0;padding:9pt 0}section div{flex:1}strong{display:block;font-size:18pt}small{font-size:9pt}footer{margin-top:10pt;padding-top:5pt;border-top:1px solid #acb9af;color:#506357;font-size:9pt}
-</style><header><small>ИИКУЗНИЦА 2026  /  ЦИФРОВОЙ АВАТАР</small><h1>Цифровой механик</h1></header>
-<p>Механик автопарка получает отчёт о подозрительном шуме двигателя, находит объяснение и подтверждает заявку на дефектовку. Каждую техническую рекомендацию можно сверить с указанной страницей руководства.</p>
-<h2>Что видит механик</h2>
-<p>В демонстрационном отчёте ЯМЗ-536 внешний ML-сервис отметил стук клапанного механизма. Интерфейс показывает исходные значения, возможную причину и проверки. Механик открывает оригинал руководства на с. 214, уточняет норматив по с. 172 и выгружает подтверждённую заявку в JSON. Доступен также диалог через Telegram при подключённом токене.</p>
-<h2>Устройство решения</h2>
-<p>Python и SQLite принимают JSON, определяют модель ДВС, сверяют границы из отчёта и выбирают подходящие страницы по техническим терминам. Внешний OpenAI-совместимый LLM по желанию ранжирует подтверждённые фрагменты. Локальный режим работает на CPU. Браузерный интерфейс использует HTML, CSS и JavaScript. Экспорт доступен после подтверждения человеком.</p>
-<h2>Контроль качества</h2>
-<p>Внутренняя выборка на шести страницах ЯМЗ-536 содержит 18 вопросов. В десяти случаях получены ожидаемые факт и страница, в восьми — ожидаемый отказ при нехватке оснований. Это проверка поиска и ссылок. Диагностическую точность и применимость к другим модификациям предстоит проверить с заказчиком.</p>
-<h2>Экономика одного сценария</h2>
-<section><div><strong>45 ч</strong><small>высвобождается за месяц</small></div><div><strong>7,17 ₽</strong><small>расходы на запрос</small></div><div><strong>17 025 ₽</strong><small>чистый эффект за месяц</small></div></section>
-<p>Пример для 300 отчётов в месяц. Приняты 80% заявок, время снижается с 20 до 8 минут, возврат добавляет 3 минуты. При 900 ₽/ч и монетизации 50% времени эффект составляет 20 250 ₽ до расходов. Работа стенда и 450 вызовов стоят 3 225 ₽. При внедрении за 60 000 ₽ расчётная окупаемость — 3,52 месяца. Все параметры меняются в калькуляторе. Фактическая экономия требует замера в автопарке.</p>
-<h2>Объём пилота</h2>
-<p>Учебный ML-отчёт синтетический. Первоисточник — руководство «Автодизель» 536.3902150 РЭ (2016). Для пилота нужны согласованные схема ML и редакции документации, интеграционный контракт ТОиР и замер времени механиков. PDF с текстовым слоем импортируется через Poppler. Для реального парка потребуются управление доступом и политика хранения.</p>
-<footer>Рабочая версия для переноса в форму личного кабинета  ·  26 ноября 2026</footer></html>
+@page{size:A4;margin:14mm 15mm 13mm}
+*{box-sizing:border-box}
+:root{--ink:#192c26;--forest:#203b34;--muted:#4f6459;--pale:#ebf1e6;--line:#c4d1c7;--lime:#d7ee91}
+body{margin:0;background:#fff;color:var(--ink);font:10.7pt/1.36 Arial,Helvetica,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+main{max-width:180mm;margin:auto}
+header{border-top:6pt solid var(--forest);padding:9pt 0 6pt}
+.top{display:flex;justify-content:space-between;gap:12pt;font-size:8.3pt;font-weight:700;letter-spacing:.3pt;color:var(--muted)}
+h1{font-size:32pt;line-height:1.04;letter-spacing:-1.5pt;margin:11pt 0 5pt}
+.lead{font-size:12.5pt;line-height:1.3;max-width:168mm;}
+h2{font-size:13.1pt;letter-spacing:-.3pt;line-height:1.1;margin:12pt 0 4pt}
+p{margin:0 0 4pt}strong{font-weight:700}
+.case{background:var(--pale);border-left:3pt solid #648457;padding:8pt 10pt;margin:6pt 0}
+.case b{color:#304e38}
+.kpis{display:grid;grid-template-columns:1.2fr .8fr 1fr;background:var(--forest);color:#fff;margin:6pt 0 6pt;padding:9pt 11pt;gap:9pt}
+.kpis b{font-size:19pt;line-height:1.15;display:block;letter-spacing:-.6pt;color:var(--lime)}
+.kpis span{display:block;font-size:8.6pt;line-height:1.25}
+code{font-size:9.1pt;color:#274634;font-family:"Courier New",monospace;white-space:nowrap}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:13pt}
+.two p{font-size:10.2pt}
+footer{margin:9pt 0 0;border-top:1px solid var(--line);padding-top:5pt;color:var(--muted);font-size:8.1pt}
+@media screen{body{background:#eef2ed;padding:20px}main{padding:20px 24px;background:white;box-shadow:0 2px 15px #0001;max-width:760px}}
+@media screen and (max-width:530px){body{padding:0}main{padding:18px}h1{font-size:24pt}.two{grid-template-columns:1fr;gap:0}.kpis{grid-template-columns:1fr 1fr}.top{flex-wrap:wrap}}
+</style>
+</head>
+<body><main>
+<header><div class="top"><span>Хакатон «ИИКузница» · НейроДВС</span><span>ТЗ v6 · 26 ноября 2026</span></div>
+<h1>Цифровой механик</h1>
+<p class="lead">Рабочее место моториста автопарка. По результату акустической проверки механик находит инструкцию для своего двигателя и регистрирует заявку на дефектовку.</p></header>
+
+<h2>От проверки до номера заявки</h2>
+<p>Механик выбирает машину и сеанс. Агент запрашивает вердикт у Mock ML через <code>POST /diagnose</code>. При норме он сообщает результат, при плохой записи просит повторить замер, при отклонении показывает тип, уверенность и страницы руководства по модели ДВС из карточки машины.</p>
+<div class="case"><b>Пример из комплекта заказчика.</b> У O658MX98 с ЯМЗ-536 в сеансе S-0063 Mock ML отметил клапанный механизм (F01), уверенность 0,53, запись с помехами. Механик сверяет проверки по PDF-страницам 173 и 215 руководства 536.3902150 РЭ. После его подтверждения заявка с работами и источниками уходит в Mock ТОиР через <code>POST /tickets</code>. Сервис возвращает <code>ticket_id</code>.</div>
+
+<div class="two">
+<section><h2>Руководства и история</h2><p>Локальный индекс содержит фрагменты с 1 654 страниц шести PDF по ЯМЗ-236М2, ЯМЗ-536, ЗМЗ-5234 и ЗМЗ-40904/40905. Поиск ограничен моделью двигателя. При недостатке подтверждений помощник указывает на пробел. Главный механик видит сводку, приоритет машин и историю проверок.</p></section>
+<section><h2>Что проверено</h2><p>Официальные заглушки FastAPI проверены в процессе приложения на 50 синтетических машинах. Среди 195 результатов — 111 норм, 69 отклонений и 15 плохих записей. Тест проверяет поля ML и регистрацию заявки. Точность распознавания реальных неисправностей требует отдельных полевых данных.</p></section>
+</div>
+
+<h2>Как устроен агент</h2>
+<p>В браузере механик общается с агентом, который выбирает инструмент для диагностики, поиска по документам, чтения истории или подготовки заявки. FastAPI обслуживает запросы, SQLite хранит разборы. Адреса двух Mock API задаются через окружение. Локальный поиск работает на CPU, модель с OpenAI-совместимым API подключается по настройке.</p>
+<h2>Экономика пилота за месяц</h2>
+<div class="kpis">
+<div><b>5 750 ₽</b><span>эффект покупателя<br>после оплаты подписок</span></div>
+<div><b>45 ч</b><span>высвобождается<br>у пяти механиков</span></div>
+<div><b>7,17 ₽</b><span>себестоимость вызова<br>у оператора</span></div>
+</div>
+<p>Сценарий для 300 отчётов. Механик тратит 20 мин вручную, 8 мин при принятой заявке и 23 мин при возврате. При 80% принятых заявок среднее время составляет 11 мин. Если половина высвобождённых часов сокращает оплачиваемый труд по 900 ₽/ч, ФОТ снижается на 20 250 ₽.</p>
+<p>Гипотеза тарифа — 2 900 ₽ в месяц и 250 тыс. токенов на механика. Расчётная нагрузка — 180 тыс. токенов на место. Пять подписок стоят 14 500 ₽. Затраты оператора на 450 вызовов составляют 3 225 ₽. При внедрении за 60 000 ₽ расчётная окупаемость покупателя — 10,43 месяца.</p>
+<footer>Основание расчёта — сценарные допущения. Для пилота нужны хронометраж сопоставимых смен, табели, данные о принятых заявках и счета за инференс. Квота и тариф представлены в калькуляторе как коммерческая модель.</footer>
+</main></body></html>

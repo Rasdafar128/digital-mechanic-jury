@@ -1,6 +1,12 @@
 **
 !/*.py
 !/reference_pages.json
+!/corpus_index.json.gz
+!/fixtures/
+!/fixtures/*.json
+!/vendor/
+!/vendor/neurodvs/
+!/vendor/neurodvs/**
 !/static/
 !/static/**
 !/public/

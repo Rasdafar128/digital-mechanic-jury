@@ -23,7 +23,7 @@ def extract(pdf, model, source, start, end, offset, url=None):
             continue
         if len(text) > 24000:
             raise ValueError(f"Слишком много текста на листе {number}. Проверьте извлечение.")
-        page = {"source": source, "model": model, "page": number + offset,
+        page = {"source": source, "model": model, "page": number + offset, "pdf_page": number,
                 "title": text.splitlines()[0][:180], "text": text}
         if url:
             page["url"] = url.split("#")[0] + f"#page={number}"

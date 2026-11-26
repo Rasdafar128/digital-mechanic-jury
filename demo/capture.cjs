@@ -11,10 +11,10 @@ const run = fs.mkdtempSync(path.join(os.tmpdir(), 'mechanic-film-'));
 const base = process.env.DEMO_APP_URL || 'http://mechanic.test';
 const size = {width:1440, height:900};
 const chapters = [];
-const question = process.env.DEMO_QUESTION || 'Какие проверки провести?';
+
 
 function localRoutes(context) {
-  const api = spawn(process.env.PYTHON || 'python3', ['tools/browser_bridge.py'], {
+  const api = spawn(process.env.PYTHON || 'python3', ['demo/official_bridge.py'], {
     cwd: root, env: {...process.env, DATA_DIR: path.join(run, 'db')}, stdio:['pipe','pipe','inherit'],
   });
   const replies = [];
@@ -68,32 +68,69 @@ async function record() {
       await locator.click();
     }
     await page.goto(base+'/');
-    await page.locator('#open-chat').waitFor();
-    mark('Отчёт внешней ML-системы',process.env.DEMO_INTRO || 'В учебном отчёте по двигателю есть сигнал о стуке клапанного механизма.',4);
-    await pause(3200);
-    await click(page.locator('#new-report'));
-    const file = process.env.DEMO_REPORT;
-    if (file) {
-      await page.locator('#report-file').setInputFiles(file);
-    } else {
-      await click(page.locator('#load-demo'));
+    const nav = key => click(page.locator('[data-nav='+key+']'));
+    async function ask(question) {
+      const input = page.locator('#question');
+      await input.fill(question);
+      await pause(700);
+      await click(page.locator('#chat-form button[type=submit]'));
+      await page.waitForFunction(() => !document.querySelector('#chat-form button[type=submit]')?.disabled);
+      return page.locator('.message.assistant').last();
     }
-    if (process.env.DEMO_PAGES) {
-      await click(page.locator('#import-form details summary'));
-      await page.locator('#pages-file').setInputFiles(process.env.DEMO_PAGES);
+    async function diagnose(vehicle, inspection) {
+      await nav('overview');
+      await page.locator('#vehicle-select').selectOption(vehicle);
+      await page.locator('#inspection-select').selectOption(inspection);
+      await pause(950);
+      await click(page.locator('#run-diagnosis'));
+      await page.locator('#question').waitFor();
     }
+    await page.locator('#run-diagnosis').waitFor();
+    mark('Сигнал по машине автопарка','Механик выбирает машину и проверку. Клапанный механизм Ярославского дизеля требует внимания.',4);
+    await pause(1100);
+    await diagnose('O658MX98','S-0063');
+    await pause(2000);
+    await ask('Какой тепловой зазор клапанов?');
+    await page.getByText(/0,30|0[.,]3[–-]/).last().waitFor();
+    mark('Нормативы по модели двигателя','Помощник находит зазоры клапанов в руководстве именно этого двигателя и показывает страницу.',4);
     await pause(2300);
-    await click(page.locator('#import-form button[type=submit]'));
-    await page.locator('#import-dialog').waitFor({state:'hidden'});
-    await pause(2800);
-    await click(page.locator('[data-nav=sources]'));
-    mark('Обоснование по руководству','Механик открывает руководство для этой модели и сверяет гипотезу с конкретной страницей.',4);
-    await pause(2300);
-    await click(page.locator('[data-source="0"]').first());
-    await page.locator('#detail-dialog').waitFor();
-    await pause(3300);
+    await nav('sources');
+    const source = page.locator('.docgrid article').filter({hasText:'173'}).locator('button[data-source]').first();
+    await click(source);
+    await pause(1700);
     await click(page.locator('#detail-dialog [data-close]'));
-    await demoSteps({page,click,mark,pause});
+    await nav('ticket');
+    await click(page.locator('#prepare-ticket'));
+    await page.locator('#confirm-ticket').waitFor();
+    await pause(1100);
+    await click(page.locator('#confirm-ticket'));
+    const receipt=page.locator('.delivery').filter({hasText:/TKT-\d+/});
+    await receipt.waitFor();
+    await receipt.scrollIntoViewIfNeeded();
+    console.log('ТОиР:',await receipt.innerText());
+    mark('Квитанция ТОиР','Механик подтверждает заявку. Система обслуживания принимает её и возвращает номер.',3);
+    await pause(2800);
+    await nav('chat');
+    const refusal=await ask('Можно ли своим ходом перегнать машину на базу?');
+    await refusal.filter({hasText:/недостаточно|недостаточ/}).waitFor();
+    await refusal.scrollIntoViewIfNeeded();
+    mark('Решение о перегоне','Данных для разрешения на перегон нет. Помощник направляет машину на дефектовку.',3);
+    await pause(2750);
+    await diagnose('P456AT178','S-0003');
+    await page.locator('main').filter({hasText:/[Пп]овтор.*запис/}).waitFor();
+    mark('Сбой акустической проверки','При плохой записи помощник просит повторить проверку и не ставит диагноз.',3);
+    await pause(2600);
+    await nav('fleet');
+    await click(page.locator('[data-fleet-filter=quarantine]'));
+    await click(page.locator('[data-fleet-history]').first());
+    await page.locator('#detail-dialog figure').waitFor();
+    mark('История приоритетной машины','Главный механик видит приоритетные машины и динамику последних проверок.',3);
+    await pause(2300);
+    await click(page.locator('#detail-dialog [data-close]'));
+    await click(page.getByRole('link',{name:'Экономика'}));
+    await page.locator('#netCash').waitFor();
+    mark('Экономика пилота','При трёхстах отчётах в месяц модель даёт сорок пять часов и семнадцать тысяч рублей. Это сценарная оценка.',4);
+    await pause(3200);
     if (errors.length) throw Error(errors.join('\n'));
     const video = page.video();
     await context.close();
@@ -110,43 +147,6 @@ async function record() {
     api?.stdin.end();
     api?.kill();
   }
-}
-
-async function demoSteps({page,click,mark,pause}) {
-  await click(page.locator('[data-nav=chat]'));
-  const input = page.locator('main textarea, main input[type=text]').first();
-  await click(input);
-  await input.pressSequentially(question, {delay:45});
-  mark('Уточнение по текущему двигателю','Вопрос привязан к тому же отчёту. Ответ показывает, что проверить и где искать обоснование.',5);
-  await click(page.locator('main form button[type=submit]'));
-  await pause(4700);
-  await click(page.locator('[data-nav=ticket]'));
-  await click(page.locator('#prepare-ticket'));
-  await page.locator('#confirm-ticket').waitFor();
-  mark('Решение подтверждает механик','Из результатов разбора получается черновик заявки. Её подтверждает специалист.',5);
-  await pause(2300);
-  await click(page.locator('#confirm-ticket'));
-  await page.getByRole('link',{name:'Скачать заявку JSON'}).waitFor();
-  const exportLink = page.getByRole('link',{name:'Скачать заявку JSON'});
-  await exportLink.hover();
-  const exported = await exportLink.evaluate(async link => {
-    const response = await fetch(link.href);
-    if (!response.ok) throw Error('Export failed: '+response.status);
-    return response.json();
-  });
-  if (exported.status !== 'confirmed') throw Error('Export did not contain a confirmed ticket');
-  await page.evaluate(()=>window.scrollTo({top:0,behavior:'smooth'}));
-  await pause(3000);
-  await click(page.getByRole('link',{name:'Экономика'}));
-  await page.locator('#netCash').waitFor();
-  mark('Экономика пилота','При шестистах отчётах в месяц расчёт даёт девяносто часов и тридцать семь тысяч рублей. Это гипотеза пилота.',5);
-  await pause(3000);
-  const reports = page.locator('#reports');
-  await click(reports);
-  await reports.fill('600');
-  await reports.press('Tab');
-  await page.evaluate(()=>window.scrollTo({top:0,behavior:'smooth'}));
-  await pause(3700);
 }
 
 record().catch(err=>{console.error(err);process.exitCode=1});

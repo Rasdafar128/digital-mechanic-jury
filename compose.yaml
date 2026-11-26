@@ -1,35 +1,74 @@
 name: digital-mechanic
 
 x-backend-env: &backend-env
+  MANUALS_DIR: /app/inputs
   MANUALS_FILE: "${MANUALS_FILE:-}"
   MODEL_BASE_URL: "${MODEL_BASE_URL:-}"
   MODEL_ID: "${MODEL_ID:-}"
   MODEL_API_KEY: "${MODEL_API_KEY:-}"
+  ML_API_BASE_URL: "${ML_API_BASE_URL:-http://mock-ml:8001}"
+  TOIR_API_BASE_URL: "${TOIR_API_BASE_URL:-http://mock-toir:8002}"
 
-x-app: &app
-  build: .
+x-service: &service
   image: digital-mechanic:local
+  pull_policy: never
   init: true
   restart: unless-stopped
-  volumes:
-    - ./data:/app/data
   security_opt:
     - no-new-privileges:true
   cap_drop:
     - ALL
 
+x-mock-health: &mock-health
+  test: ["CMD", "python", "-c", "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ['PORT'] + '/health', timeout=2).close()"]
+  interval: 10s
+  timeout: 4s
+  start_period: 5s
+  retries: 5
+
+x-ready: &ready
+  mock-ml:
+    condition: service_healthy
+  mock-toir:
+    condition: service_healthy
+
 services:
   web:
-    <<: *app
+    <<: *service
+    build: .
+    depends_on: *ready
+    volumes:
+      - ./data:/app/data
+      - ${MANUALS_HOST_DIR:-./inputs}:/app/inputs:ro
     ports:
       - "${BIND_ADDR:-127.0.0.1}:${WEB_PORT:-8080}:8080"
     environment:
       <<: *backend-env
       COOKIE_SECURE: "${COOKIE_SECURE:-0}"
 
+  mock-ml:
+    <<: *service
+    command: ["python", "-m", "uvicorn", "vendor.neurodvs.mock_ml.app:app", "--host", "0.0.0.0", "--port", "8001"]
+    environment:
+      MOCK_DATA_PATH: /app/fixtures/vehicles.json
+      PORT: "8001"
+    healthcheck: *mock-health
+
+  mock-toir:
+    <<: *service
+    command: ["python", "-m", "uvicorn", "vendor.neurodvs.mock_toir.app:app", "--host", "0.0.0.0", "--port", "8002"]
+    environment:
+      MOCK_DATA_PATH: /app/fixtures/vehicles.json
+      PORT: "8002"
+    healthcheck: *mock-health
+
   telegram:
-    <<: *app
+    <<: *service
+    depends_on: *ready
     profiles: [telegram]
+    volumes:
+      - ./data:/app/data
+      - ${MANUALS_HOST_DIR:-./inputs}:/app/inputs:ro
     command: ["python", "telegram_bot.py"]
     environment:
       <<: *backend-env

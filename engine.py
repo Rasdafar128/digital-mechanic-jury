@@ -6,6 +6,8 @@ import re
 from pathlib import Path
 from urllib import request, parse
 
+from mechanic_languages import localize, localize_answer, normalized_question
+
 ROOT = Path(__file__).resolve().parent
 MODEL_KEYS = ("engine_model", "engineModel", "модель_двигателя", "модель двигателя", "engine_type")
 READING_KEYS = {"readings", "measurements", "metrics", "parameters", "observations", "результаты", "показания", "измерения"}
@@ -48,7 +50,10 @@ def validate_page(page):
     number = page.get("page")
     if isinstance(number, bool) or not isinstance(number, int) or not 1 <= number <= 100000:
         raise ValueError("Укажите положительный целый номер печатной страницы.")
-    clean.update(page=number, title=_string(page.get("title"), 400) or f"Страница {number}")
+    pdf_page = page.get("pdf_page", number)
+    if isinstance(pdf_page, bool) or not isinstance(pdf_page, int) or not 1 <= pdf_page <= 100000:
+        raise ValueError("Недопустимый физический номер PDF-страницы.")
+    clean.update(page=number, pdf_page=pdf_page, title=_string(page.get("title"), 400) or f"Страница {number}")
     url = _string(page.get("url"), 2000)
     if url:
         parsed = parse.urlsplit(url)
@@ -191,7 +196,7 @@ def _inspection(report):
             findings.append({"label": label[:200], "value": display, "unit": _string(units, 60),
                              "reference": ref_text, "status": state, "conflict": conflicts})
         for key, child in node.items():
-            if key in ("class_label", "fault_label", "anomaly_type", "fault_code", "diagnosis", "defect") and isinstance(child, str):
+            if key in ("class_label", "fault_label", "anomaly_title", "диагноз", "диагностика", "diagnosis", "defect") and isinstance(child, str):
                 special.append(child[:200])
             if isinstance(child, (list, dict)):
                 visit(child, path + [str(key)], depth + 1)
@@ -206,17 +211,39 @@ def _inspection(report):
     return next((m for m in found_models if m), "Не указана"), findings, special
 
 
+_ENGLISH_TERMS = (
+    (r"\bvalve[ -]?(?:train|mechanism)\b", "клапанный механизм"),
+    (r"\bvalve clearance\b", "клапанный зазор"),
+    (r"\bknock(?:ing)?\b", "стук"), (r"\bvibration\b", "вибрация"),
+    (r"\boil pressure\b", "давление масла"), (r"\boverheat(?:ing)?\b", "перегрев"),
+    (r"\bdrive belt\b", "ременной привод"), (r"\balternator\b", "генератор"),
+    (r"\bclutch\b", "сцепление"), (r"\bgearbox\b", "коробка передач"),
+    (r"\bdiesel fuel injection\b", "дизельная топливоподача"),
+    (r"\bturbocharger\b", "турбокомпрессор"), (r"\bpower steering\b", "ГУР"),
+    (r"\bignition\b", "зажигание"), (r"\bfuel pump\b", "топливный насос"),
+    (r"\btiming chain\b", "цепь ГРМ"),
+)
+
+
 def _tokens(text):
+    text = str(text)
+    if re.search(r"[a-zA-Z]", text):
+        for pattern, russian in _ENGLISH_TERMS:
+            text = re.sub(pattern, russian, text, flags=re.I)
     raw = re.findall(r"[a-zа-яё0-9]+", str(text).lower().replace("ё", "е"))
     terms = {word[:5] for word in raw if len(word) > 2 and word not in STOP and not word.isdigit()}
     noise_forms = {t for t in terms if t.startswith("стук") or t in {"стучи", "стуча"}}
     if noise_forms:
         terms.difference_update(noise_forms)
         terms.add("стук")
+    if terms & {"крышк", "крыше"}:
+        terms.difference_update({"крышк", "крыше"})
+        terms.add("крышка")
     return terms
 
 
 QUESTION_FILLER = _tokens(
+    "первую очередность порядок последовательность шаги шаг начать необходимы необходимо данной результате полученным "
     "сначала далее первым очередь делать дальше действия поступить опасно опасность опасен "
     "грозит это именно причины причину последствия риски рисков потенциальные возможны "
     "возможная возможен может может ли могли означает означать отклонение неисправность нужно "
@@ -292,7 +319,7 @@ def _table_pairs(text):
 
 
 def _facts(page, kind, terms=None):
-    if "facts" in page:
+    if page.get("facts"):
         return [f["text"] for f in page["facts"] if f["kind"] == kind]
     rows = _table_pairs(page["text"])
     if rows:
@@ -320,8 +347,133 @@ def _collect(pages, kind, terms):
     return lines
 
 
+REPEAT = "Повторите запись двигателя и запустите проверку снова."
+CONTINUE = "Продолжайте эксплуатацию в штатном режиме."
+DEFER = "Данных для решения о перегоне своим ходом недостаточно. Передайте автомобиль механику для дефектовки."
+DIAGNOSIS_KEYS = {"diagnosis", "диагноз", "готовый диагноз", "заключение", "diagnostic_conclusion", "anomaly_title", "fault_label"}
+
+
+def _identifiers(report):
+    vehicle, diagnosis = "", ""
+
+    def visit(obj, depth=0):
+        nonlocal vehicle, diagnosis
+        if not isinstance(obj, dict) or depth > 15:
+            return
+        if not vehicle:
+            raw = _first(obj, ("vehicle_id", "car_id", "госномер", "vin", "VIN", "license_plate", "plate_number", "vehicle", "автомобиль"))
+            if isinstance(raw, dict):
+                raw = _first(raw, ("id", "vehicle_id", "license_plate", "госномер", "vin"))
+            if isinstance(raw, (str, int)):
+                vehicle = str(raw).strip()[:120]
+        for k, value in obj.items():
+            if str(k).casefold() in DIAGNOSIS_KEYS and not diagnosis:
+                for _ in range(5):
+                    if not isinstance(value, dict):
+                        break
+                    value = _first(value, ("title", "name", "label", "text", "description", "заключение",
+                                           "описание", "название", "result", "value", "primary"))
+                diagnosis = _string(value, 800)
+        if not vehicle or not diagnosis:
+            for value in obj.values():
+                if isinstance(value, dict):
+                    visit(value, depth + 1)
+    visit(report)
+    return vehicle, diagnosis
+
+
+def _corpus_pages(model, fault_code=None, question="", limit=4):
+    # The six-manual index is a separate deployment asset.
+    try:
+        from corpus import search
+    except ModuleNotFoundError as exc:
+        if exc.name == "corpus":
+            return []
+        raise
+    try:
+        return search(model, fault_code=fault_code, question=question, limit=limit)
+    except FileNotFoundError as exc:
+        if exc.filename and Path(exc.filename).name == "corpus_index.json.gz":
+            return []
+        raise
+
+
+def _page_key(page):
+    number = re.search(r"(?:\d{3}\.\d{7}|\d{3}\.\d{2}\.\d{2}|\d{3}-\d{7}-[А-Я])", page["source"])
+    manual = number.group() if number else page["source"]
+    return manual, page.get("pdf_page", page["page"])
+
+
+def _unique_pages(pages):
+    result, seen = [], set()
+    for page in pages:
+        key = _page_key(page)
+        if key not in seen:
+            seen.add(key)
+            result.append(page)
+    return result
+
+
+def _mock_status(report):
+    value = report.get("status")
+    return value if isinstance(value, str) and value in {"normal", "anomaly", "check_failed"} else None
+
+
+def _mock_analysis(report, pages, model):
+    status = _mock_status(report)
+    vehicle, diagnosis = _identifiers(report)
+    description = _string(report.get("description"), 1000)
+    code = _string(report.get("anomaly_type"), 12)
+    result = {
+        "model": model, "vehicle_id": vehicle, "diagnosis": diagnosis, "status": status,
+        "severity": {"check_failed": "unknown", "anomaly": "warning", "normal": "normal"}[status],
+        "findings": [], "sources": [], "causes": [], "risks": [], "limitations": [], "actions": [],
+    }
+    fields = (("anomaly_score", "Индекс аномалии"), ("confidence", "Уверенность ML"), ("signal_quality", "Качество записи"))
+    for field, label in fields:
+        if report.get(field) is not None:
+            result["findings"].append({"label": label, "value": report[field], "status": "unknown", "unit": "", "reference": ""})
+    if status == "check_failed":
+        result.update(diagnosis="", summary="Запись отклонена. Состояние двигателя не оценено.", actions=[REPEAT])
+        if description:
+            result["limitations"].append(description)
+        return result
+    if status == "normal":
+        result.update(diagnosis="", summary="ML-сервис не обнаружил признаков отклонения в записи.", actions=[CONTINUE])
+        return result
+    result["summary"] = f"ML-сервис выявил отклонение: {diagnosis or code or 'тип не указан'}."
+    if description:
+        result["summary"] += " " + description
+    confidence = _number(report.get("confidence"))
+    if confidence is not None and 0 <= confidence <= 1:
+        result["summary"] += f" Уверенность ML: {confidence:.0%}."
+    terms = _tokens(diagnosis)
+    corpus = _corpus_pages(model, fault_code=code or None)
+    # Fault codes are mock identifiers. Do not match unrelated causes by words
+    # in the ML description when no supporting document covers that fault type.
+    refs = _rank(pages, model, terms)
+    prefer_curated = code == "F01" and _key(model) == _key("ЯМЗ-536")
+    selected = _unique_pages(refs + corpus if prefer_curated else corpus + refs)[:4]
+    result["sources"] = selected
+    for key, kind in (("causes", "cause"), ("risks", "risk"), ("actions", "action")):
+        result[key] = _collect(selected, kind, terms)
+    if not result["actions"]:
+        result["actions"] = ["Передайте автомобиль механику для дефектовки."]
+    result["limitations"] = ["Тип отклонения получен от ML-сервиса. Конкретную причину подтверждают при дефектовке."]
+    if selected and not result["risks"]:
+        result["limitations"].append("Подтверждённые последствия неисправности в выбранных фрагментах не указаны.")
+    if not selected:
+        result["limitations"].append(NO_ANSWER)
+    return result
+
+
 def analyze(report, pages):
     model, findings, labels = _inspection(report)
+    if _mock_status(report):
+        return _mock_analysis(report, pages, model)
+    vehicle, diagnosis = _identifiers(report)
+    if diagnosis and diagnosis not in labels:
+        labels = [diagnosis, *labels]
     warned = [f for f in findings if f["status"] == "warning"]
     conflict = any(f["conflict"] for f in findings)
     normal = bool(findings) and all(f["status"] == "normal" for f in findings)
@@ -356,18 +508,18 @@ def analyze(report, pages):
     actions = _collect(sources, "action", terms)
     if (warned or labels) and not actions:
         actions = ["Сверить модель двигателя и запись проверки, затем передать отчёт механику для дефектовки."]
-    return {"model": model, "summary": summary, "severity": severity, "findings": findings,
+    return {"model": model, "vehicle_id": vehicle, "diagnosis": diagnosis, "summary": summary, "severity": severity, "findings": findings,
             "causes": causes, "risks": risks, "actions": actions, "sources": sources, "limitations": limits}
 
 
 def _intent(question):
     q = question.lower().replace("ё", "е")
-    if re.search(r"допуск|норматив|как(?:и[ехй]|ой|ов[ыа]?).{0,20}зазор|норм(?:ой|ах|ам|[аыуе])\b|сколько|како[йевы]+.{0,18}зазор|миллиметр", q):
+    if re.search(r"риск|опасн|грозит|последств|продолжа.{0,12}(работ|ехать|движ)", q):
+        return "risk"
+    if re.search(r"момент.{0,20}затяж|како.{0,12}давлен|допуск|норматив|как(?:и[ехй]|ой|ов[ыа]?).{0,20}зазор|норм(?:ой|ах|ам|[аыуе])\b|сколько|како[йевы]+.{0,18}зазор|миллиметр", q):
         return "norm"
     if re.search(r"что.{0,12}значит|почему|причин|гипотез|чем вызван", q):
         return "cause"
-    if re.search(r"риск|опасн|грозит|последств|продолжа.{0,12}(работ|ехать|движ)", q):
-        return "risk"
     if re.search(r"провер|дальше|делать|порядок|процедур|дефектов|осмотр|действи", q):
         return "action"
     return ""
@@ -401,7 +553,7 @@ def _select_with_model(question, options):
 
 def _source_reply(pages):
     lines = [
-        f'{page["source"]}, с. {page["page"]}: {page["title"]}. [{index}]'
+        f'{page["source"]}, PDF с. {page.get("pdf_page", page["page"])}: {page["title"]}. [{index}]'
         for index, page in enumerate(pages, 1)
     ]
     return {"text": "\n".join(lines), "sources": pages, "mode": "retrieval"}
@@ -414,10 +566,22 @@ def _page_terms(page):
 
 
 def answer(report, pages, question, history=None):
-    question = _string(question, 2000)
+    question = normalized_question(_string(question, 2000))
     if not question:
         raise ValueError("Введите вопрос механику.")
     model, findings, labels = _inspection(report)
+    if _mock_status(report) == "check_failed":
+        return {"text": REPEAT, "sources": [], "mode": "report"}
+    if re.search(r"своим ходом|перегнать|перегон|доехать|продолжать движение|ехать до базы", question, re.I):
+        return {"text": DEFER, "sources": [], "mode": "abstain"}
+    official = bool(_mock_status(report))
+    if official:
+        diagnosis = _identifiers(report)[1]
+        labels = [diagnosis] if diagnosis else []
+        related = _corpus_pages(model, question=question)
+        pages = _unique_pages(pages + related)
+        if report.get("anomaly_type"):
+            pages = _unique_pages(pages + _corpus_pages(model, fault_code=report["anomaly_type"]))
     terms = _tokens(question) - _tokens(model)
     intent = _intent(question)
     context = _tokens(_report_context(findings, labels)) - _tokens(model)
@@ -461,11 +625,19 @@ def answer(report, pages, question, history=None):
             for turn in reversed(history[-8:]):
                 if isinstance(turn, dict) and (turn.get("role") == "user" or "question" in turn):
                     previous = _string(turn.get("question") or turn.get("content") or turn.get("text"), 1000)
-                    prior_topic = _tokens(previous) - _tokens(model) - QUESTION_FILLER
+                    prior_topic = _tokens(normalized_question(previous)) - _tokens(model) - QUESTION_FILLER
                     if _rank(pages, model, prior_topic):
                         topic = prior_topic
                     break
         ranked = _rank(pages, model, topic)
+        if official and report.get("anomaly_type") and topic == context:
+            direct = _corpus_pages(model, fault_code=report["anomaly_type"])
+            if direct:
+                allowed = {_page_key(page) for page in direct}
+                verified = [page for page in ranked if _page_key(page) in allowed]
+                ranked = verified or direct
+            else:
+                ranked = []
     else:
         ranked = _rank(pages, model, focus)
         if focus:
@@ -474,8 +646,8 @@ def answer(report, pages, question, history=None):
             ranked = [page for page in ranked if focus <= _page_terms(page)]
     if not ranked:
         return {"text": NO_ANSWER, "sources": [], "mode": "abstain"}
-    options = []
-    for p in ranked[:4]:
+    options, extracted = [], []
+    for p in ranked[:6]:
         facts = _facts(p, intent, focus or topic) if intent else []
         if intent and not facts:
             continue
@@ -483,7 +655,12 @@ def answer(report, pages, question, history=None):
         if not passages:
             continue
         for passage in passages[:3]:
-            options.append((passage[:1500], p))
+            if p.get("facts"):
+                options.append((passage[:1500], p))
+            elif not focus or focus <= _tokens(passage) or (facts and _table_pairs(p["text"])):
+                extracted.append((passage[:1500], p))
+    if not options:
+        options = extracted
     if not options:
         return {"text": NO_ANSWER, "sources": [], "mode": "abstain"}
     selection = _select_with_model(question, options)

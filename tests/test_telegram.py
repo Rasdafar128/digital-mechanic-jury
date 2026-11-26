@@ -23,45 +23,67 @@ class TelegramWorkflow(unittest.TestCase):
 
     def send_text(self, text, chat=101, kind="private"):
         self.ident += 1
-        update = {"update_id": self.ident,
-                  "message": {"chat": {"type": kind, "id": chat}, "text": text}}
+        update = {
+            "update_id": self.ident,
+            "message": {"chat": {"type": kind, "id": chat}, "text": text},
+        }
         bot.process_update(self.db, update, self.send)
         return self.send.call_args.args[-1] if self.send.called else None
 
     def test_lifecycle(self):
         self.assertIn("ЯМЗ", self.send_text("/demo"))
-        self.assertIn("172", self.send_text("Какой должен быть зазор?"))
+        self.assertIn("мм", self.send_text("Какой должен быть зазор?"))
         self.assertIn("подтверждения", self.send_text("/export"))
         ticket = re.search(r"DM-[A-F0-9]{10}", self.send_text("/draft")).group()
         self.assertEqual(self.send_text(f"/confirm {ticket}", chat=202), bot.NO_CASE)
         self.assertIn("актуальный", self.send_text("/confirm DM-0000000000"))
-        self.assertIn("подтверждена", self.send_text(f"/confirm {ticket}"))
+        self.assertRegex(self.send_text(f"/confirm {ticket}"), r"подтверждена.*TKT-\d+")
         self.assertEqual(self.send_text("/export")["ticket"]["status"], "confirmed")
+
+    def test_fleet_select_and_failed_check(self):
+        self.assertIn("P456AT178", self.send_text("/fleet"))
+        self.assertIn("стр. 2", self.send_text("/fleet 2"))
+        self.assertIn("S-0003", self.send_text("/check P456AT178"))
+        self.assertIn("Повторите запись", self.send_text("/check P456AT178 S-0003"))
+        self.assertIn("отклонени", self.send_text("/draft"))
+        self.assertIn("НОМЕР_ТС", self.send_text("/check"))
 
     def test_skip_group(self):
         self.send_text("/demo", kind="group")
         self.send.assert_not_called()
 
     def test_recover_delivery_without_duplicate_case(self):
-        update = {"update_id":1,"message":{"chat":{"type":"private","id":101},"text":"/demo"}}
+        update = {
+            "update_id": 1,
+            "message": {"chat": {"type": "private", "id": 101}, "text": "/demo"},
+        }
         self.send.side_effect = ConnectionError()
         with self.assertRaises(ConnectionError):
             bot.process_update(self.db, update, self.send)
         first = self.db.execute("SELECT active FROM sessions").fetchone()
         self.send.side_effect = None
         bot.process_update(self.db, update, self.send)
-        self.assertEqual(first, self.db.execute("SELECT active FROM sessions").fetchone())
+        self.assertEqual(
+            first, self.db.execute("SELECT active FROM sessions").fetchone()
+        )
         bot.process_update(self.db, update, self.send)
         self.assertEqual(self.send.call_count, 2)
 
     def test_import_text_and_export(self):
-        record = {"report_id": "SMS-42", "engine_model": "ЯМЗ-536",
-                  "readings": [{"label": "стук клапанного механизма", "status": "anomaly"}]}
-        self.assertIn("Разбор отчёта", self.send_text(json.dumps(record, ensure_ascii=False)))
-        self.assertIn("172", self.send_text("Какой должен быть зазор?"))
+        record = {
+            "report_id": "SMS-42",
+            "engine_model": "ЯМЗ-536",
+            "readings": [{"label": "стук клапанного механизма", "status": "anomaly"}],
+        }
+        self.assertIn(
+            "Разбор отчёта", self.send_text(json.dumps(record, ensure_ascii=False))
+        )
+        self.assertIn("мм", self.send_text("Какой должен быть зазор?"))
         number = re.search(r"DM-[A-F0-9]{10}", self.send_text("/draft")).group()
         self.assertIn("подтверждена", self.send_text("/confirm " + number))
-        self.assertEqual(self.send_text("/export")["ticket"]["body"]["source_report_id"], "SMS-42")
+        self.assertEqual(
+            self.send_text("/export")["ticket"]["body"]["source_report_id"], "SMS-42"
+        )
         self.assertIn("непустым", self.send_text("[]"))
         self.assertIn("синтаксис", self.send_text("{err"))
         self.assertIn("SMS-42", str(self.send_text("/export")))
@@ -70,31 +92,64 @@ class TelegramWorkflow(unittest.TestCase):
 
     def test_json_file_path(self):
         client = bot.Telegram("123:mock")
-        b = '{"report_id":"FILE-1","engine_model":"ЯМЗ-536"}'.encode('utf-8-sig')
-        update = {"update_id": 1, "message": {"chat": {"type":"private","id":404},
-                  "document": {"file_id": "abc", "file_name": "Отчёт.JSON", "file_size": len(b)}}}
-        with patch.object(client, 'call', return_value={"file_path":"documents/file_1.json"}) as api, \
-                patch.object(bot.request, 'urlopen', return_value=io.BytesIO(b)) as fetch:
+        b = '{"report_id":"FILE-1","engine_model":"ЯМЗ-536"}'.encode("utf-8-sig")
+        update = {
+            "update_id": 1,
+            "message": {
+                "chat": {"type": "private", "id": 404},
+                "document": {
+                    "file_id": "abc",
+                    "file_name": "Отчёт.JSON",
+                    "file_size": len(b),
+                },
+            },
+        }
+        with (
+            patch.object(
+                client, "call", return_value={"file_path": "documents/file_1.json"}
+            ) as api,
+            patch.object(bot.request, "urlopen", return_value=io.BytesIO(b)) as fetch,
+        ):
             bot.process_update(self.db, update, self.send, client.download)
-        api.assert_called_once_with("getFile", {"file_id":"abc"})
-        fetch.assert_called_once_with(client.file_base+"documents/file_1.json", timeout=30)
+        api.assert_called_once_with("getFile", {"file_id": "abc"})
+        fetch.assert_called_once_with(
+            client.file_base + "documents/file_1.json", timeout=30
+        )
         self.assertIn("Разбор отчёта · ЯМЗ-536", self.send.call_args.args[1])
 
     def test_reject_large_file_and_private_chat_only(self):
         download = Mock()
-        msg = {"chat":{"type":"private","id":404}, "document":{
-            "file_id":"a", "file_name":"file.json", "file_size":bot.server.MAX_BYTES+1}}
-        bot.process_update(self.db, {"update_id":1,"message":msg}, self.send, download)
+        msg = {
+            "chat": {"type": "private", "id": 404},
+            "document": {
+                "file_id": "a",
+                "file_name": "file.json",
+                "file_size": bot.server.MAX_BYTES + 1,
+            },
+        }
+        bot.process_update(
+            self.db, {"update_id": 1, "message": msg}, self.send, download
+        )
         self.assertIn("1 МБ", self.send.call_args.args[1])
         download.assert_not_called()
-        msg["chat"]["type"]="group"
-        msg["document"]["file_size"]=10
-        bot.process_update(self.db, {"update_id":2,"message":msg}, self.send, download)
+        msg["chat"]["type"] = "group"
+        msg["document"]["file_size"] = 10
+        bot.process_update(
+            self.db, {"update_id": 2, "message": msg}, self.send, download
+        )
         download.assert_not_called()
 
     def test_download_checks_actual_size(self):
         client = bot.Telegram("123:mock")
-        with patch.object(client, 'call', return_value={"file_path":"documents/f.json"}), \
-                patch.object(bot.request, 'urlopen', return_value=io.BytesIO(b"a"*(bot.server.MAX_BYTES+1))):
-            with self.assertRaisesRegex(bot.ServiceError,"1 МБ"):
+        with (
+            patch.object(
+                client, "call", return_value={"file_path": "documents/f.json"}
+            ),
+            patch.object(
+                bot.request,
+                "urlopen",
+                return_value=io.BytesIO(b"a" * (bot.server.MAX_BYTES + 1)),
+            ),
+        ):
+            with self.assertRaisesRegex(bot.ServiceError, "1 МБ"):
                 client.download("any")
