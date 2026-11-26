@@ -97,6 +97,28 @@ class TestMechanic(unittest.TestCase):
             with patch("engine.request.urlopen", side_effect=TimeoutError):
                 self.assertEqual(engine.answer(self.report, self.pages, question)["mode"], "retrieval")
 
+    def test_short_model_queries_keep_the_component_and_section(self):
+        import neuro_api
+        reports = {s["session_id"]: dict(s, engine_model=v["engine_model"])
+                   for v in neuro_api.fleet() for s in v["sessions"]}
+        cases = (
+            ("S-0005", "Почему это опасно?", "Дизельная топливоподача", "Топливная аппаратура", 52),
+            ("S-0122", "Почему это опасно?", "Рециркуляция отработавших газов", "Рециркуляция газов", 50),
+            ("S-0061", "Какой тепловой зазор клапанов?", "Клапанный механизм", "тепловые зазоры", 173),
+        )
+        config = {"MODEL_ID": "test-model", "MODEL_BASE_URL": "http://localhost/v1"}
+        with patch.dict(os.environ, config):
+            for session, question, topic, section, physical_page in cases:
+                response = io.BytesIO(b'{"choices":[{"message":{"content":"[1]"}}]}')
+                with self.subTest(question=question, session=session), patch("engine.request.urlopen", return_value=response) as call:
+                    answer = engine.answer(reports[session], self.pages, question)
+                    data = json.loads(call.call_args.args[0].data)
+                    evidence = json.loads(data["messages"][1]["content"])
+                    self.assertEqual(evidence["двигатель"], reports[session]["engine_model"])
+                    self.assertEqual(evidence["тема"], topic)
+                    self.assertIn(section, evidence["выписки"][0])
+                    self.assertEqual([p["pdf_page"] for p in answer["sources"]], [physical_page])
+
     @unittest.skipUnless(shutil.which("pdftotext"), "Для проверки PDF нужен Poppler.")
     def test_second_engine_pdf_table_extraction(self):
         from tools.import_manual import extract

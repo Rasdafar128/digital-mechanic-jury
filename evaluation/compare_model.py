@@ -58,9 +58,9 @@ def observe(report, case, pages, remote):
     route = "not_called" if remote else "cpu"
     actual_selector = engine._select_with_model
 
-    def selector(question, options):
+    def selector(question, options, context=None):
         nonlocal route
-        result = actual_selector(question, options)
+        result = actual_selector(question, options, context)
         if result is None:
             route = "local_fallback"  # timeout, invalid output, or endpoint error
         else:
