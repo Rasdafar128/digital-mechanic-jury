@@ -5,10 +5,12 @@ import tempfile
 import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 
-from server import dispatch
+import neuro_api
+from server import connect, dispatch
 
 
 class DeliveryRecovery(unittest.TestCase):
@@ -56,12 +58,19 @@ class DeliveryRecovery(unittest.TestCase):
             path = "/api/cases/" + case["id"]
             _, draft = endpoint("POST", path + "/draft")
             self.assertEqual(endpoint("POST", path + "/confirm", {"ticket_id": draft["ticket"]["id"]})[0], 200)
+            self.assertNotIn("delivery", endpoint("GET", path + "/ticket.json")[1])
+            snapshot_only = patch("order_delivery.payload_for", side_effect=AssertionError("Must use the reviewed packet"))
+            snapshot_only.start()
+            self.addCleanup(snapshot_only.stop)
             with ThreadPoolExecutor(max_workers=1) as pool:
                 first = pool.submit(endpoint, "POST", path + "/deliver")
                 try:
                     self.assertTrue(accepted.wait(timeout=3))
                     status, second = endpoint("POST", path + "/deliver")
                     self.assertEqual((status, second["delivery"]["status"]), (202, "pending"))
+                    inflight = endpoint("GET", path + "/ticket.json")[1]
+                    self.assertEqual(inflight["delivery"], second["delivery"])
+                    self.assertIsNone(inflight["delivery"]["receipt_id"])
                 finally:
                     reply_allowed.set()
                 status, result = first.result(timeout=5)
@@ -75,11 +84,43 @@ class DeliveryRecovery(unittest.TestCase):
                 history = endpoint("GET", path + "/history")[1]["cases"][0]
                 self.assertEqual((history["ticket_state_label"], history["receipt_id"]), ("ожидает сверки с ТОиР", None))
             self.assertEqual(endpoint("GET", path)[1]["delivery"], delivery)
+            exported = endpoint("GET", path + "/ticket.json")[1]
+            self.assertEqual(exported["delivery"], delivery)
+            self.assertEqual(exported["body"]["case_id"], case["id"])
+            self.assertEqual(exported["toir_payload"], draft["ticket"]["toir_payload"])
             self.assertEqual(endpoint("POST", path + "/deliver")[1]["delivery"], delivery)
-            self.assertEqual([(p, b["session_id"]) for p, b in requests], [("/tickets", "S-0063")])
+            self.assertEqual(requests, [("/tickets", exported["toir_payload"])])
 
     def test_concurrent_confirmation_preserves_one_receipt(self):
         self.exercise(truncate=False)
 
     def test_lost_receipt_keeps_pending_and_skips_resubmission(self):
         self.exercise(truncate=True)
+
+    def test_legacy_order_freezes_its_packet_before_retrying_a_rejection(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
+                "DATA_DIR": directory, "ML_API_BASE_URL": "", "MOCK_ML_URL": "", "MODEL_BASE_URL": ""}):
+            owner = "a" * 48
+            def post(path, payload=None):
+                status, data, _ = dispatch("POST", path, payload or {}, owner)
+                self.assertIn(status, (200, 201, 202), data)
+                return data
+            case = post("/api/diagnose", {"vehicle_id": "O658MX98", "session_id": "S-0063"})
+            path = "/api/cases/" + case["id"]
+            draft = post(path + "/draft")["ticket"]
+            ticket = post(path + "/confirm", {"ticket_id": draft["id"]})["ticket"]
+            expected = ticket.pop("toir_payload")
+            with closing(connect()) as db, db:
+                db.execute("UPDATE cases SET ticket=? WHERE id=?", (json.dumps(ticket), case["id"]))
+            with patch("neuro_api.submit", side_effect=[neuro_api.NeuroError(422, "Поля отклонены"),
+                                                       {"status": "created", "ticket_id": "TKT-0099"}]) as receiver:
+                self.assertEqual(post(path + "/deliver")["delivery"]["status"], "rejected")
+                rejected = dispatch("GET", path + "/ticket.json", {}, owner)[1]
+                self.assertEqual(rejected["toir_payload"], expected)
+                self.assertEqual(rejected["delivery"]["status"], "rejected")
+                self.assertIsNone(rejected["delivery"]["receipt_id"])
+                with patch("order_delivery.payload_for", side_effect=AssertionError("Must reuse the legacy snapshot")):
+                    self.assertEqual(post(path + "/deliver")["delivery"]["receipt_id"], "TKT-0099")
+                final = dispatch("GET", path + "/ticket.json", {}, owner)[1]
+                self.assertEqual(final["delivery"]["receipt_id"], "TKT-0099")
+                self.assertEqual([call.args[0] for call in receiver.call_args_list], [expected, expected])

@@ -103,8 +103,14 @@ async function verifyHistoryTicket(page, receipt) {
     assert.equal((await bookmark()).id,confirmed.id);
     assert.equal(await page.locator('#detail-dialog').evaluate(el=>el.open),false);
     assert.equal(await page.locator('#deliver-ticket, #confirm-ticket').count(),0);
-    const packet = await page.context().request.get(base+'/api/cases/'+confirmed.id+'/ticket.json');
-    assert.equal((await packet.json()).body.case_id,confirmed.id);
+    const [download] = await Promise.all([
+      page.waitForEvent('download'), page.getByRole('link',{name:'Скачать заявку с квитанцией (JSON)'}).click()
+    ]);
+    const packet = JSON.parse(await readFile(await download.path(),'utf8'));
+    assert.equal(packet.body.case_id,confirmed.id);
+    assert.equal(packet.toir_payload.session_id,'S-0063');
+    assert.equal(packet.delivery.status,'delivered');
+    assert.equal(packet.delivery.receipt_id,receipt);
     await page.locator('[data-nav=fleet]').click();
     await openHistory();
     await page.locator('[data-history-case="'+draft.id+'"]').click();
@@ -181,6 +187,26 @@ async function verify(browser, viewport) {
     assert.match(await page.locator('.message.assistant').last().innerText(),/недостаточ/i);
     await nav('ticket');
     await page.locator('#prepare-ticket').click();
+    await page.locator('#confirm-ticket').waitFor();
+    const draftId = await page.evaluate(()=>JSON.parse(sessionStorage.getItem('mechanic.case')).id);
+    // Restore the saved order alongside a differently sorted report. Citations
+    // in the order must still point to the pages the mechanic is reviewing.
+    await page.route('**/api/cases/'+draftId, async route=>{
+      const response = await route.fetch();
+      const record = await response.json();
+      const pages = record.analysis.sources;
+      record.analysis.sources = pages.slice(1).concat(pages[0]);
+      await route.fulfill({response,json:record});
+    },{times:1});
+    await page.reload();
+    const references = page.getByRole('heading',{name:'Основания в документации'}).locator('..');
+    const risk = page.getByRole('heading',{name:'Риски',exact:true}).locator('..');
+    for (const button of [risk.locator('button.ref').first(),references.locator('button').filter({hasText:'PDF с. 173'})]) {
+      await button.click();
+      await page.locator('#detail-dialog[open]').waitFor();
+      assert.equal(await page.locator('#detail-content a').getAttribute('href'),'/manuals/ymz536-re.pdf#page=173');
+      await page.locator('#detail-dialog [data-close]').click();
+    }
     await page.locator('#confirm-ticket').click();
     await page.locator('.delivery').filter({hasText:/TKT-\d+/}).waitFor();
     const receipt = (await page.locator('.delivery').innerText()).match(/TKT-\d+/)[0];

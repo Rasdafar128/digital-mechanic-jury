@@ -38,16 +38,25 @@ def read_delivery(db, key):
     return json.loads(row[0]) if row else None
 
 
-def deliver(db, key, report, analysis, ticket):
-    if not ticket or ticket.get("status") != "confirmed":
-        raise DeliveryError(409, "Перед передачей заявки требуется подтверждение механика.")
-    payload = payload_for(report, analysis)
+def deliver(db, key, report, analysis):
     record = {"status": "pending", "receipt_id": None, "target": "demo", "transport": neuro_api.modes()["toir"]}
     with db:
         db.execute("BEGIN IMMEDIATE")
+        ticket = json.loads(db.execute("SELECT ticket FROM cases WHERE id=?", (key,)).fetchone()[0] or "null")
+        if not ticket or ticket.get("status") != "confirmed":
+            raise DeliveryError(409, "Перед передачей заявки требуется подтверждение механика.")
         old = read_delivery(db, key)
         if old and old["status"] in {"delivered", "pending"}:
             return old
+        if "toir_payload" not in ticket:
+            # Older fleet tickets predate the stored ТОиР packet. Freeze it
+            # with the first delivery attempt, including possible retries.
+            ticket["toir_payload"] = payload_for(report, analysis)
+            db.execute("UPDATE cases SET ticket=? WHERE id=?", (json.dumps(ticket, ensure_ascii=False), key))
+        payload = ticket["toir_payload"]
+        identity = ("vehicle_id", "session_id", "anomaly_type")
+        if not isinstance(payload, dict) or any(payload.get(k) != report.get(k) for k in identity):
+            raise DeliveryError(409, "Машина, сеанс или код отклонения в заявке не совпадают с результатом ML.")
         db.execute("INSERT OR REPLACE INTO deliveries VALUES(?,?)", (key, json.dumps(record)))
     try:
         receipt = neuro_api.submit(payload)

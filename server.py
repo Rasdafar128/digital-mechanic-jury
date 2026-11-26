@@ -97,7 +97,8 @@ class RequestError(Exception):
 
 
 def case_row(db, owner, key):
-    row = db.execute("SELECT * FROM cases WHERE owner=? AND id=?", (owner, key)).fetchone()
+    row = db.execute("SELECT c.*, d.record AS delivery FROM cases c LEFT JOIN deliveries d ON d.case_id=c.id "
+                     "WHERE c.owner=? AND c.id=?", (owner, key)).fetchone()
     if row is None:
         raise RequestError(404, "Разбор не найден в этой сессии.")
     return row
@@ -111,7 +112,7 @@ def turns(db, key):
 def snapshot(db, row):
     return dict(id=row["id"], created_at=row["created"], report=json.loads(row["report"]),
                 analysis=json.loads(row["analysis"]), ticket=json.loads(row["ticket"] or "null"),
-                messages=turns(db, row["id"]), delivery=order_delivery.read_delivery(db, row["id"]))
+                messages=turns(db, row["id"]), delivery=json.loads(row["delivery"] or "null"))
 
 
 def vehicle_history(db, owner, asset):
@@ -276,8 +277,7 @@ def api(method, path, payload, owner):
         if method == "POST" and action == "deliver":
             if not db.execute("SELECT 1 FROM audit WHERE case_id=? AND tool='diagnose' LIMIT 1", (key,)).fetchone():
                 raise RequestError(409, "Для передачи в ТОиР выполните диагностику машины из парка.")
-            delivery = order_delivery.deliver(db, key, json.loads(row["report"]), json.loads(row["analysis"]),
-                                              json.loads(row["ticket"] or "null"))
+            delivery = order_delivery.deliver(db, key, report, json.loads(row["analysis"]))
             record_event(db, key, "toir", delivery["status"])
             return (200 if delivery["status"] == "delivered" else 202), {"delivery": delivery}
         if method == "POST" and action == "chat":
@@ -354,6 +354,8 @@ def api(method, path, payload, owner):
             ticket = json.loads(row["ticket"] or "null")
             if not ticket or ticket["status"] != "confirmed":
                 raise RequestError(409, "Экспорт доступен после подтверждения механиком.")
+            if row["delivery"]:
+                ticket["delivery"] = json.loads(row["delivery"])
             return 200, ticket
         raise RequestError(405, "Метод недоступен.")
 

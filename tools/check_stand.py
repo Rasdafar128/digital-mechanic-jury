@@ -123,6 +123,10 @@ def run(stand, register=False, jury=False):
                 "Не получена квитанция учебной ТОиР.")
         recorded = stand.api(path).get("delivery") or {}
         require(recorded.get("receipt_id") == delivery["receipt_id"], "Номер не сохранён в истории разбора.")
+        exported = stand.api(path + "/ticket.json")
+        require(exported.get("id") == ticket["id"] and exported.get("body", {}).get("case_id") == case["id"]
+                and exported.get("toir_payload") == ticket["toir_payload"] and exported.get("delivery") == delivery,
+                "В скачанной заявке не совпали разбор, подтверждённый пакет ТОиР или квитанция.")
         print("Учебная ТОиР зарегистрировала заявку", delivery["receipt_id"])
 
 

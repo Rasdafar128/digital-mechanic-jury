@@ -126,10 +126,14 @@ async function openHistoryTicket(button){
 const viewTitle = (title, kicker='') => '<div class="pageheading"><div>'+(kicker?'<p class="kicker">'+esc(kicker)+'</p>':'')+'<h1>'+esc(title)+'</h1></div></div>';
 const btn = (id, text, type='primary') => '<button type="button" class="btn '+type+'" id="'+id+'">'+text+'</button>';
 const badge = (status,text) => '<span class="tag '+(tagText[status] ? status : 'unknown')+'"><span class="dot"></span>'+esc(text || tagText[status] || 'Требует оценки')+'</span>';
+function viewSources(){
+  return list(session.section==='ticket'?current()?.ticket?.body?.sources:analysis().sources);
+}
 function annotated(value){
   return esc(value).replace(/\[(\d{1,2})\]/g,(token,n)=>{
     const index=Number(n)-1;
-    if(!list(analysis().sources)[index]) return token;
+    const source=viewSources()[index];
+    if(!source || typeof source!=='object')return token;
     return '<button class="ref" data-source="'+index+'" aria-label="Открыть источник '+n+'">'+token+'</button>';
   });
 }
@@ -373,9 +377,13 @@ function ticketView(){
   const metadata='<dl class="ticket-fields">'+fields.map(([name,value])=>'<div><dt>'+esc(name)+'</dt><dd>'+esc(value)+'</dd></div>').join('')+'</dl>';
   const packet=t.toir_payload;
   const payloadPreview=packet?'<details><summary>Данные для ТОиР · '+esc(packet.anomaly_type)+'</summary><p class="small spaced">Приоритет: '+esc(({low:'низкий',medium:'средний',high:'высокий'})[packet.urgency]||packet.urgency)+'. Запчасти: '+esc(list(packet.spare_parts).join(', ')||'не назначены')+'.</p><pre>'+esc(JSON.stringify(packet,null,2))+'</pre></details>':'';
-  const sources=list(b.sources).map(s=>typeof s==='string'?s:(s.source+' · '+pageName(s)));
-  const action=t.status==='confirmed'?'<a class="btn primary" download href="/api/cases/'+encodeURIComponent(current().id)+'/ticket.json">Скачать заявку JSON ↓</a>':btn('confirm-ticket',t.toir_payload?'Подтвердить и передать →':'Подтвердить заявку ✓');
-  return viewTitle('Заявка ТОиР',analysis().model)+'<section class="card"><div class="cardhead"><h2>Дефектовка двигателя</h2>'+badge(t.status)+'</div><p class="small">'+esc(t.id)+'</p>'+metadata+'<div class="block"><h3>Основание</h3><p>'+esc(b.reason)+'</p></div>'+bullets('Риски',b.risks)+bullets('Назначенные проверки',b.actions)+bullets('Основания в документации',sources)+payloadPreview+'<div class="spaced">'+action+'</div>'+renderDelivery(t,current().delivery||t.delivery)+'</section>';
+  const sources=list(b.sources);
+  const references=sources.length?'<div class="block"><h3>Основания в документации</h3>'+sources.map((source,i)=>
+    source && typeof source==='object'?sourceRow(source,i):'<p class="small">'+esc(source)+'</p>').join('')+'</div>':'';
+  const delivery=current().delivery||t.delivery;
+  const exportLabel=delivery?.status==='delivered'?'Скачать заявку с квитанцией (JSON)':'Скачать заявку (JSON)';
+  const action=t.status==='confirmed'?'<a class="btn primary" download href="/api/cases/'+encodeURIComponent(current().id)+'/ticket.json">'+exportLabel+' ↓</a>':btn('confirm-ticket',t.toir_payload?'Подтвердить и передать →':'Подтвердить заявку ✓');
+  return viewTitle('Заявка ТОиР',analysis().model)+'<section class="card"><div class="cardhead"><h2>Дефектовка двигателя</h2>'+badge(t.status)+'</div><p class="small">'+esc(t.id)+'</p>'+metadata+'<div class="block"><h3>Основание</h3><p>'+esc(b.reason)+'</p></div>'+bullets('Риски',b.risks)+bullets('Назначенные проверки',b.actions)+references+payloadPreview+'<div class="spaced">'+action+'</div>'+renderDelivery(t,delivery)+'</section>';
 }
 function render(){
   updateNav();
@@ -513,7 +521,7 @@ document.addEventListener('click',event=>{
     return;
   }
   if(el.dataset.nav){go(el.dataset.nav);return;}
-  if(el.dataset.source!==undefined){showSource(list(analysis().sources)[Number(el.dataset.source)]);return;}
+  if(el.dataset.source!==undefined){showSource(viewSources()[Number(el.dataset.source)]);return;}
   if(el.dataset.chatSource){const [i,j]=el.dataset.chatSource.split(',').map(Number);showSource(list(messages()[i]?.sources)[j]);return;}
   if(el.hasAttribute('data-chat-ticket')){go('ticket');return;}
   if(el.dataset.chatCase){openChatDiagnosis(el.dataset.chatCase,current());return;}
