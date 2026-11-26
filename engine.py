@@ -724,10 +724,19 @@ def _valve_conditions(report, model, question, history):
     return {"text": "\n\n".join(lines), "sources": pages, "mode": "retrieval"}
 
 
+def _strip_request_framing(question):
+    # Strip conversational framing as phrases so words that identify a different
+    # vehicle or an additional technical question still constrain retrieval.
+    core = re.sub(r"^(?:подскажите|подскажи)\b[\s,:]*(?:(?:по|на) этой машине\b[\s,:]*)?", "", question, flags=re.I)
+    core = re.sub(r"\s+и на какой странице(?: (?:это )?(?:посмотреть|проверить|найти))?[?!.\s]*$", "", core, flags=re.I)
+    return core.strip() or question
+
+
 def answer(report, pages, question, history=None, calls=None):
     question = normalized_question(_string(question, 2000))
     if not question:
         raise ValueError("Введите вопрос механику.")
+    question = _strip_request_framing(question)
     if (isinstance(history, list) and history and isinstance(history[-1], dict)
             and history[-1].get("text") == CLARIFY_CONDITIONS
             and re.fullmatch(r"(?:(?:для|у)\s+)?(?:клапаны|клапанов|(?:регулировк\w*|проверк\w*|зазор\w*)"

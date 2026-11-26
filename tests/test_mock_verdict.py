@@ -17,6 +17,14 @@ class MockVerdict(unittest.TestCase):
                        "confidence": 0.83, "anomaly_score": 0.72}
         self.pages = engine.demo_pages()
 
+    def test_clearance_with_request_for_page(self):
+        question = "Подскажите по этой машине: какой зазор у впускного клапана и на какой странице посмотреть?"
+        reply = engine.answer(self.report, self.pages, question)
+        self.assertEqual([p["pdf_page"] for p in reply["sources"]], [173])
+        self.assertIn("0,30–0,40", reply["text"])
+        other = question.replace("впускного клапана", "впускного клапана на ЗМЗ-5234.10")
+        self.assertEqual(engine.answer(self.report, self.pages, other)["sources"], [])
+
     def test_model_designations_in_mechanic_questions(self):
         models = {
             "ЯМЗ-236М2": (("ЯМЗ‑236М2", "YaMZ-236M2", "236М2"), (31, 276)),
