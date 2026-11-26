@@ -3,6 +3,8 @@ import os
 import tempfile
 import unittest
 from contextlib import ExitStack
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import threading
 from unittest.mock import patch
 
 import neuro_api
@@ -16,6 +18,47 @@ except ImportError:
 
 @unittest.skipUnless(app and ml_app, "Для проверки HTTP-контрактов требуются FastAPI и httpx.")
 class JudgeWorkflow(unittest.TestCase):
+    def test_unavailable_ml_does_not_create_a_case_and_the_same_check_can_be_retried(self):
+        with tempfile.TemporaryDirectory() as directory, TestClient(ml_app) as ml:
+            calls = []
+            class RecoveringML(BaseHTTPRequestHandler):
+                def do_POST(self):
+                    body = self.rfile.read(int(self.headers["Content-Length"]))
+                    calls.append((self.path, body))
+                    if len(calls) == 1:
+                        self.send_error(503)
+                        return
+                    official = ml.post(self.path, content=body, headers={"Content-Type": "application/json"})
+                    self.send_response(official.status_code)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(official.content)
+
+                def log_message(self, *args):
+                    pass
+
+            with ThreadingHTTPServer(("127.0.0.1", 0), RecoveringML) as endpoint:
+                worker = threading.Thread(target=endpoint.serve_forever, kwargs={"poll_interval": .05}, daemon=True)
+                worker.start()
+                try:
+                    env = {"DATA_DIR": directory, "MOCK_ML_URL": "",
+                           "ML_API_BASE_URL": f"http://127.0.0.1:{endpoint.server_port}"}
+                    with patch.dict(os.environ, env), TestClient(app) as web:
+                        check = {"vehicle_id": "O658MX98", "session_id": "S-0063"}
+                        failed = web.post("/api/diagnose", json=check)
+                        self.assertEqual((failed.status_code, set(failed.json())), (502, {"error"}))
+                        self.assertEqual(web.get("/api/fleet/O658MX98/history").json()["cases"], [])
+                        recovered = web.post("/api/diagnose", json=check)
+                        self.assertEqual(recovered.status_code, 201)
+                        self.assertEqual(recovered.json()["report"]["anomaly_type"], "F01")
+                        saved = web.get("/api/fleet/O658MX98/history").json()["cases"]
+                        self.assertEqual([x["id"] for x in saved], [recovered.json()["id"]])
+                        self.assertEqual(len(calls), 2)
+                        self.assertEqual(calls[0], calls[1])
+                finally:
+                    endpoint.shutdown()
+                    worker.join()
+
     def test_c1_c2_c3(self):
         with ExitStack() as stack:
             directory = stack.enter_context(tempfile.TemporaryDirectory())

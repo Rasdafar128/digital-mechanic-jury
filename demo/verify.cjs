@@ -4,6 +4,37 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const base = process.env.DEMO_APP_URL;
 if (!base) throw Error('Укажите DEMO_APP_URL для тестового стенда.');
 
+async function verifyDiagnosisRetry(page) {
+  let attempts=0, release;
+  const waiting=new Promise(resolve=>{release=resolve;});
+  const target='**/api/diagnose';
+  await page.route(target, async route=>{
+    attempts++;
+    if(attempts===1){
+      await route.fulfill({status:502, contentType:'application/json', body:JSON.stringify({error:'Нет ответа от учебного ML.'})});
+      return;
+    }
+    await waiting;
+    await route.continue();
+  });
+  try {
+    await page.goto(base);
+    const retry=page.locator('#retry');
+    await retry.waitFor();
+    assert.match(await page.locator('#view').innerText(),/Нет ответа от учебного ML/);
+    assert.equal(await page.locator('.hero-verdict').count(),0);
+    await Promise.all([page.waitForRequest(req=>new URL(req.url()).pathname==='/api/diagnose'),retry.click()]);
+    assert(await retry.isDisabled());
+    await retry.evaluate(button=>button.click());
+    release();
+    await page.locator('.hero-verdict').waitFor();
+    assert.equal(attempts,2);
+  } finally {
+    release();
+    await page.unroute(target);
+  }
+}
+
 async function verify(browser, viewport) {
   const context = await browser.newContext({viewport, locale:'ru-RU'});
   const page = await context.newPage();
@@ -14,8 +45,7 @@ async function verify(browser, viewport) {
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), page.url());
   }
   try {
-    await page.goto(base);
-    await page.locator('.hero-verdict').waitFor();
+    await verifyDiagnosisRetry(page);
     await fits();
     const verdict = await page.locator('.hero-verdict').boundingBox();
     assert(verdict.y + verdict.height < viewport.height, 'Стартовый вердикт должен помещаться на первом экране');

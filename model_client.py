@@ -2,6 +2,7 @@
 from http.client import HTTPException
 import json
 import os
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 
@@ -17,8 +18,14 @@ def complete(base, payload, *, stage, timeout, calls=None):
     try:
         with urlopen(req, timeout=timeout) as response:
             data = json.loads(response.read(100000))
-    except HTTPException as exc:
-        raise OSError("Модель вернула неполный ответ.") from exc
+    except HTTPError as exc:
+        if exc.code in (401, 403, 404, 408, 429) or 500 <= exc.code < 600:
+            entry["endpoint_unavailable"] = True
+        exc.close()
+        raise
+    except (OSError, HTTPException) as exc:
+        entry["endpoint_unavailable"] = True
+        raise OSError("Нет ответа от сервиса модели.") from exc
     if not isinstance(data, dict):
         raise ValueError("Ответ модели должен быть объектом.")
     usage = data.get("usage")

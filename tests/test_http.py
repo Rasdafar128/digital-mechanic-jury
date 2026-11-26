@@ -7,6 +7,8 @@ import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from http import HTTPStatus
+from http.client import IncompleteRead
+from urllib.error import HTTPError
 from unittest.mock import patch
 
 from server import Handler, dispatch
@@ -100,7 +102,7 @@ class Workflow(unittest.TestCase):
                                      "MODEL_TOOL_ROUTING": "1"}):
             responses = [reply("manual", {"prompt_tokens": 18, "completion_tokens": 2}),
                          reply("[1]", {"prompt_tokens": 21, "completion_tokens": 4}),
-                         TimeoutError(), reply("[1]", {"prompt_tokens": True, "completion_tokens": -5})]
+                         reply("manual", None), reply("[1]", {"prompt_tokens": True, "completion_tokens": -5})]
             with patch("model_client.urlopen", side_effect=responses):
                 complete = ask()
                 incomplete = ask()
@@ -142,6 +144,36 @@ class Workflow(unittest.TestCase):
             empty = ask(diagnose(vehicle, session), "Покажи предыдущие заявки")
             self.assertIn("по этой машине: 0", empty)
             self.assertNotIn(receipt, empty)
+
+    def test_model_outage_uses_local_sources_and_retries_on_the_next_question(self):
+        _, case = self.call("POST", "/api/diagnose", {"vehicle_id": "O658MX98", "session_id": "S-0063"})
+        path = "/api/cases/" + case["id"] + "/chat"
+        question = {"question": "Какой зазор на впуске?"}
+        def completion(text):
+            return io.BytesIO(json.dumps({"choices": [{"message": {"content": text}}]}).encode())
+
+        with patch.dict(os.environ, {"MODEL_BASE_URL": "http://test/v1", "MODEL_ID": "test", "MODEL_TOOL_ROUTING": "1"}):
+            for failure in (TimeoutError(), IncompleteRead(b"short"),
+                            HTTPError("http://test/v1", 503, "offline", {}, None),
+                            HTTPError("http://test/v1", 429, "busy", {}, None)):
+                with self.subTest(failure=str(failure)), patch("model_client.urlopen", side_effect=[
+                    failure, completion("manual"), completion("[1]")
+                ]) as send:
+                    status, local = self.call("POST", path, question)
+                    self.assertEqual((status, local["mode"], send.call_count), (200, "retrieval", 1))
+                    self.assertEqual(local["model_calls"], [{"stage": "routing", "prompt_tokens": None,
+                                                            "completion_tokens": None, "endpoint_unavailable": True}])
+                    status, recovered = self.call("POST", path, question)
+                    self.assertEqual((status, recovered["mode"], send.call_count), (200, "model", 3))
+                    for result in (local, recovered):
+                        self.assertEqual([p["pdf_page"] for p in result["sources"]], [173])
+                        self.assertIn("0,30–0,40", result["text"])
+            # A request-specific rejection does not establish that the endpoint is down.
+            with patch("model_client.urlopen", side_effect=[
+                HTTPError("http://test/v1", 400, "bad request", {}, None), completion("[1]")
+            ]) as send:
+                _, reply = self.call("POST", path, question)
+                self.assertEqual((reply["mode"], send.call_count), ("model", 2))
 
     def test_norm_risk_and_source_follow_the_cited_manual(self):
         def dialogue(first):

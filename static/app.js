@@ -480,7 +480,11 @@ document.addEventListener('click',event=>{
     case 'prepare-ticket':prepareTicket(el);break;
     case 'confirm-ticket':confirmTicket(el);break;
     case 'show-json':showDetail('Исходный JSON','<pre>'+esc(JSON.stringify(current().report,null,2))+'</pre>');break;
-    case 'retry':start();break;
+    case 'retry':
+      el.disabled=true;
+      el.textContent='Повторяем запрос…';
+      start();
+      break;
   }
 });
 document.addEventListener('change',event=>{
