@@ -102,11 +102,38 @@ class MockVerdict(unittest.TestCase):
                 first = engine.answer(report, self.pages, question)
                 self.assertIn(value, first["text"])
                 self.assertEqual([s["pdf_page"] for s in first["sources"]], [physical_page])
+                if model == "ЗМЗ-5234.10":
+                    self.assertIn("гаек крепления крышек шатунов", first["text"])
+                    self.assertIn("самого шатунного болта", first["text"])
+                if model in ("ЗМЗ-40904.10", "ЗМЗ-40905.10"):
+                    self.assertRegex(first["text"], r"406\.1004045-01[^.]+66,6–73,5")
+                    self.assertRegex(first["text"], r"409051\.1004045-00[^.]+30±3[^.]+90±5°")
                 follow = engine.answer(report, self.pages, "Откуда это?", history=[{"question": question, **first}])
                 self.assertEqual(follow["sources"], first["sources"])
                 self.assertIn(f"PDF с. {physical_page}", follow["text"])
         mismatch = engine.answer(self.report, self.pages, "Какой момент затяжки шатунных болтов для ЗМЗ-5234.10?")
         self.assertEqual(mismatch["mode"], "abstain")
+
+    def test_spoken_torque_questions_preserve_the_fastener_and_engine(self):
+        pairs = (
+            ("Каким моментом затягивать крышки коренных подшипников?",
+             "Какой момент затяжки крышек коренных подшипников?"),
+            ("Подскажите, каким моментом тянуть шатунные болты?",
+             "Какой момент затяжки шатунных болтов?"),
+        )
+        for model in ("ЯМЗ-236М2", "ЯМЗ-536", "ЗМЗ-5234.10", "ЗМЗ-40904.10", "ЗМЗ-40905.10"):
+            report = dict(self.report, engine_model=model)
+            for question, reference in pairs:
+                with self.subTest(model=model, question=question):
+                    expected = engine.answer(report, self.pages, reference)
+                    self.assertTrue(expected["sources"])
+                    self.assertEqual(engine.answer(report, self.pages, question), expected)
+        for question in ("До какого момента затянуть болты неизвестного агрегата?",
+                         "С каким моментом нужно затянуть болты клапанной крышки?",
+                         "Каким моментом тянуть шатунные болты для ЗМЗ-5234.10?"):
+            with self.subTest(question=question):
+                result = engine.answer(self.report, self.pages, question)
+                self.assertEqual((result["mode"], result["sources"]), ("abstain", []))
 
     def test_source_followup_after_refusal_does_not_cite_older_answer(self):
         first = engine.answer(self.report, self.pages, "Какой зазор на впуске?")

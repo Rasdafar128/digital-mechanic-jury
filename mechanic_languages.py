@@ -120,6 +120,18 @@ def normalized_question(question):
     for ru, variants in PROMPTS.items():
         if any(key(variant) == lookup for variant in variants):
             return ru
+    # Manuals label torque tables «момент затяжки»; mechanics often ask using a verb.
+    # Keep the component and engine designation so unrelated fasteners still abstain.
+    torque = re.match(
+        r"^(?:(?:подскажи(?:те)?|скажи(?:те)?)[,\s]+)?(?:(?:с\s+)?каким\s+моментом|до\s+какого\s+момента)"
+        r"\s+(?:(?:надо|нужно|следует)\s+)?(?:тянуть|затянуть|затягивать|затягивают)\s+(.+)$",
+        question.strip(), re.I,
+    )
+    if torque:
+        component = re.sub(r"\bшатунные\s+(болты|гайки)\b", lambda m:
+                           "шатунных " + ("болтов" if m[1].casefold() == "болты" else "гаек"),
+                           torque[1], flags=re.I)
+        return "Какой момент затяжки " + component
     return question
 
 
