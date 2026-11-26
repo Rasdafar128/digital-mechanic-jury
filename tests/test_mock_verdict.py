@@ -3,6 +3,7 @@ import unittest
 from unittest.mock import patch
 
 import engine
+import neuro_api
 from mechanic_languages import PROMPTS
 
 
@@ -79,6 +80,39 @@ class MockVerdict(unittest.TestCase):
                 self.assertIn(value, a["text"])
                 self.assertIn(pdf_page, [s["pdf_page"] for s in a["sources"]])
                 self.assertTrue(all(s["model"] == model for s in a["sources"]))
+
+    def test_unspecified_clearance_uses_the_current_component_across_the_fleet(self):
+        specs = {
+            ("ЯМЗ-236М2", "F01"): (31, "0,25–0,30"), ("ЯМЗ-536", "F01"): (173, "0,30–0,40"),
+            ("ЗМЗ-5234.10", "F01"): (21, "0,20–0,30"), ("ЗМЗ-40905.10", "F01"): (44, "беззазорный контакт"),
+            ("ЗМЗ-5234.10", "F12"): (65, "0,85–1,0"), ("ЗМЗ-40905.10", "F12"): (77, "0,70–0,85"),
+            ("ЗМЗ-40904.10", "F12"): (77, "0,70–0,85"),
+        }
+        for vehicle in neuro_api.fleet():
+            model = vehicle["engine_model"]
+            for session in vehicle["sessions"]:
+                with self.subTest(model=model, check=session["session_id"]):
+                    report = dict(session, engine_model=model)
+                    reply = engine.answer(report, self.pages, "Какой должен быть зазор?")
+                    expected = specs.get((model, session["anomaly_type"]))
+                    if session["status"] == "check_failed":
+                        self.assertEqual((reply["text"], reply["sources"]), (engine.REPEAT, []))
+                    elif expected:
+                        page, evidence = expected
+                        self.assertEqual([(s["model"], s["pdf_page"]) for s in reply["sources"]], [(model, page)])
+                        self.assertIn(evidence, reply["text"])
+                        if page == 21:
+                            self.assertIn("впускных клапанов цилиндров 1 и 8 и выпускных цилиндров 4 и 5", reply["text"])
+                            self.assertIn("0,15–0,20 мм", reply["text"])
+                    else:
+                        self.assertEqual((reply["text"], reply["sources"]), (engine.CLARIFY_GAP, []))
+
+    def test_gap_followup_uses_the_last_cited_component(self):
+        report = dict(self.report, engine_model="ЗМЗ-40905.10")
+        first = engine.answer(report, self.pages, "Какой зазор между электродами свечей?")
+        follow = engine.answer(report, self.pages, "А зазор какой?", history=[{"role": "assistant", **first}])
+        self.assertEqual([p["pdf_page"] for p in follow["sources"]], [77])
+        self.assertIn("0,70–0,85", follow["text"])
 
     def test_incompatible_mock_codes_abstain(self):
         for model, code, title in [("ЯМЗ-536", "F12", "Зажигание"),

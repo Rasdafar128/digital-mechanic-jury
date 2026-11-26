@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 from urllib import parse
 
-from mechanic_languages import MISSING, localize, localize_answer, normalized_question
+from mechanic_languages import CLARIFY_GAP, MISSING, localize, localize_answer, normalized_question
 import model_client
 
 ROOT = Path(__file__).resolve().parent
@@ -585,6 +585,12 @@ def answer(report, pages, question, history=None, calls=None):
     question = normalized_question(_string(question, 2000))
     if not question:
         raise ValueError("Введите вопрос механику.")
+    if isinstance(history, list) and history and isinstance(history[-1], dict) and history[-1].get("text") == CLARIFY_GAP:
+        component = question.casefold().strip(" .!?")
+        if re.fullmatch(r"(?:(?:у|на|в)\s+)?(?:клапан(?:ы|ов|ах|а)?|клапанн(?:ый механизм|ом механизме))", component):
+            question = "Какой зазор клапанов?"
+        elif re.fullmatch(r"(?:(?:у|на)\s+)?свеч(?:а|и|ей|ах)?(?: зажигания)?|(?:между )?электрод(?:ами|ы|ов)?(?: свеч(?:и|ей))?", component):
+            question = "Какой зазор между электродами свечей?"
     model, findings, labels = _inspection(report)
     if _mock_status(report) == "check_failed":
         return {"text": REPEAT, "sources": [], "mode": "report"}
@@ -601,13 +607,15 @@ def answer(report, pages, question, history=None, calls=None):
         return {"text": NO_ANSWER, "sources": [], "mode": "abstain"}
     question = re.sub(model_pattern, " ", question, flags=re.I)
     official = bool(_mock_status(report))
+    fault_pages = []
     if official:
         diagnosis = _identifiers(report)[1]
         labels = [diagnosis] if diagnosis else []
         related = _corpus_pages(model, question=question)
         pages = _unique_pages(pages + related)
         if report.get("anomaly_type"):
-            pages = _unique_pages(pages + _corpus_pages(model, fault_code=report["anomaly_type"]))
+            fault_pages = _corpus_pages(model, fault_code=report["anomaly_type"])
+            pages = _unique_pages(pages + fault_pages)
     terms = _tokens(question) - _tokens(model)
     intent = _intent(question)
     context = _tokens(_report_context(findings, labels)) - _tokens(model)
@@ -634,7 +642,21 @@ def answer(report, pages, question, history=None, calls=None):
         intent = "action"
     if not focus and not intent and re.search(r"источник|страниц|основан", q):
         focus = set(context)
-    if not focus and intent:
+    unspecified_gap = official and intent in ("", "norm") and "зазор" in focus and focus <= {"зазор", "тепло", "милли"}
+    no_answer = NO_ANSWER
+    if unspecified_gap:
+        intent = "norm"
+        no_answer = CLARIFY_GAP
+        previous = _last_citations(history, model)
+        if previous is None:
+            allowed = {_page_key(page) for page in fault_pages}
+            candidates = [p for p in pages if _page_key(p) in allowed]
+        else:
+            candidates = previous
+        component_terms = focus - {"милли"}
+        ranked = [p for p in candidates if component_terms <= _page_terms(p) and p.get("facts")]
+        subject = " / ".join(dict.fromkeys(p["title"] for p in ranked))
+    elif not focus and intent:
         topic = set(context)
         if isinstance(history, list):
             for turn in reversed(history[-8:]):
@@ -655,7 +677,7 @@ def answer(report, pages, question, history=None, calls=None):
                       if {"norm", "risk"} <= {fact["kind"] for fact in page.get("facts", [])}]
             subject = " / ".join(dict.fromkeys(page["title"] for page in ranked))
         elif official and report.get("anomaly_type") and topic == context:
-            direct = _corpus_pages(model, fault_code=report["anomaly_type"])
+            direct = fault_pages
             if direct:
                 allowed = {_page_key(page) for page in direct}
                 verified = [page for page in ranked if _page_key(page) in allowed]
@@ -669,10 +691,13 @@ def answer(report, pages, question, history=None, calls=None):
             # shared term like "valve" from answering an unrelated torque question.
             ranked = [page for page in ranked if focus <= _page_terms(page)]
     if not ranked:
-        return {"text": NO_ANSWER, "sources": [], "mode": "abstain"}
+        return {"text": no_answer, "sources": [], "mode": "abstain"}
     options, extracted = [], []
     for p in ranked[:6]:
         facts = _facts(p, intent, focus or topic) if intent else []
+        if unspecified_gap:
+            facts = [f for f in facts if "зазор" in f.casefold() or
+                     ("впуск" in f.casefold() and "выпуск" in f.casefold() and "мм" in f)]
         if intent and not facts:
             continue
         passages = facts or sorted(_fragments(p), key=lambda fragment: -len(_tokens(fragment) & focus))
@@ -686,15 +711,18 @@ def answer(report, pages, question, history=None, calls=None):
     if not options:
         options = extracted
     if not options:
-        return {"text": NO_ANSWER, "sources": [], "mode": "abstain"}
+        return {"text": no_answer, "sources": [], "mode": "abstain"}
     # A standalone excerpt may say only "inlet" and "exhaust" while its
     # section title identifies the valve clearance. Resolve such omissions
     # and pronouns without adding unrelated case details to explicit questions.
     selector_context = None
     selector_question = question
-    if not focus or not any(focus & _tokens(phrase) for phrase, _ in options):
+    if unspecified_gap or not focus or not any(focus & _tokens(phrase) for phrase, _ in options):
         selector_context = {"двигатель": model, "тема": subject}
-        if not focus:
+        if unspecified_gap:
+            selector_question = (f"Как руководство описывает зазор в узле «{subject}» этого двигателя? "
+                                 "Выбери сведения о величине зазора, условиях измерения или беззазорной работе привода.")
+        elif not focus:
             selector_question = {
                 "risk": "Какие последствия этой неисправности описаны в руководстве?",
                 "cause": "Какие возможные причины этого отклонения описаны в руководстве?",
@@ -705,7 +733,7 @@ def answer(report, pages, question, history=None, calls=None):
                 selector_question = "Каковы последствия отклонения от нормы для механизма, описанного в разделе?"
     selection = _select_with_model(selector_question, options, selector_context, calls)
     if selection == []:
-        return {"text": NO_ANSWER, "sources": [], "mode": "abstain"}
+        return {"text": no_answer, "sources": [], "mode": "abstain"}
     sources, sentences = [], []
     for phrase, page in (selection if selection is not None else options[:2]):
         if page not in sources:

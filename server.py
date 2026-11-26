@@ -253,7 +253,7 @@ def api(method, path, payload, owner):
                 return engine.answer(report, pages, question.strip(), calls=model_calls, history=[
                     entry for turn in history[-8:] for entry in (
                         {"role": "user", "content": turn["question"]},
-                        {"role": "assistant", "text": turn["text"], "sources": turn["sources"]})])
+                        {"role": "assistant", "text": turn.get("original_text") or turn["text"], "sources": turn["sources"]})])
             def fresh_diagnosis():
                 _, case = api("POST", "/api/diagnose", report, owner)
                 return {"text": case["analysis"]["summary"], "sources": case["analysis"]["sources"],

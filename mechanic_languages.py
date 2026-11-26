@@ -7,10 +7,15 @@ SAVE = "Запишите результаты проверки и укажите
 NEED_MANUAL = "Добавьте страницу руководства для модели двигателя и повторите разбор."
 COLD = "Впуск: 0,30–0,40 мм. Выпуск: 0,40–0,50 мм. Для регулировки двигатель должен быть холодным или остановленным не менее часа."
 MISSING = "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации."
+CLARIFY_GAP = "Уточните узел и детали, между которыми измеряете зазор. Это поможет выбрать норматив из руководства."
 
 # Values are Tajik, Uzbek (Latin) and Hindi, in that order. All numeric values and
 # equipment designations remain unchanged. Keys are the exact authored source text.
 PHRASES = {
+    CLARIFY_GAP: (
+        "Гиреҳ ва қисмҳоеро, ки фосилаи байни онҳоро чен мекунед, муайян кунед. Ин ба интихоби меъёр аз дастур кумак мекунад.",
+        "Qaysi uzelda va qaysi detallar orasidagi tirqishni o‘lchayotganingizni aniqlashtiring. Bu qo‘llanmadagi tegishli me’yorni tanlashga yordam beradi.",
+        "बताएँ कि किस तंत्र में किन पुर्जों के बीच का अंतर माप रहे हैं। इससे मैनुअल में सही मान चुनने में मदद मिलेगी।"),
     "Повторите запись двигателя и запустите проверку снова.": (
         "Садои муҳаррикро дубора сабт кунед ва санҷишро аз нав оғоз намоед.",
         "Dvigatel ovozini qayta yozib oling va tekshiruvni yana boshlang.",

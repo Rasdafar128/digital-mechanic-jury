@@ -170,6 +170,15 @@ class Workflow(unittest.TestCase):
         self.assertEqual(data["analysis"]["sources"], [])
         self.assertEqual(self.call("POST", "/api/cases", {"report": {}, "pages": [123]})[0], 400)
 
+    def test_mechanic_can_clarify_a_gap_after_a_translated_prompt(self):
+        _, case = self.call("POST", "/api/diagnose", {"vehicle_id": "O658MX98", "session_id": "S-0060"})
+        path = "/api/cases/" + case["id"] + "/chat"
+        _, prompt = self.call("POST", path, {"question": "Какой нужен зазор?", "language": "uz"})
+        self.assertEqual((prompt["mode"], prompt["sources"], prompt["translation"]["status"]), ("abstain", [], "translated"))
+        _, norm = self.call("POST", path, {"question": "У клапанов"})
+        self.assertIn("0,30–0,40", norm["text"])
+        self.assertEqual([p["pdf_page"] for p in norm["sources"]], [173])
+
     def test_video_seek_requests(self):
         status, prefix = self.call("GET", "/demo/demo.mp4", extra_headers="Range: bytes=0-15\r\n")
         self.assertEqual(status, 206)
