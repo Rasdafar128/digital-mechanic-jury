@@ -16,13 +16,27 @@ test("buyer pays subscriptions and operator pays hosting", () => {
   close(result.firstYear, 9000);
   close(result.payback, 60000 / 5750);
   close(result.tokensPerSeat, 180000);
-  close(result.totalCosts, 3225);
-  close(result.contribution, 11275);
-  close(result.unitCost, 3225 / 450);
+  const monthlyCosts = 3000 + 720 * base.gpuRate;
+  close(result.totalCosts, monthlyCosts);
+  close(result.contribution, 14500 - monthlyCosts);
+  close(result.unitCost, monthlyCosts / 450);
+  close(result.costPerReport, monthlyCosts / 300);
+  assert.equal(result.breakEvenPerSeat, 43);
+  assert.equal(result.operatorBreakEvenSeats,7);
+});
+
+test("the subscription threshold needs achievable volume inside each seat's quota", () => {
+  assert.ok(run({reports:42}).netCash < 0);
+  assert.ok(run({reports:43}).netCash >= 0);
+  assert.equal(run({quota:42*3000}).breakEvenPerSeat,null);
+  assert.equal(run({quota:43*3000}).breakEvenPerSeat,43);
+  assert.equal(run({conversion:0}).breakEvenPerSeat,null);
+  assert.equal(run({price:0,reports:0}).breakEvenPerSeat,0);
+  assert.equal(run({reports:0}).costPerReport,null);
 });
 
 test("a quota shortfall is handled manually, charged only within the allowance", () => {
-  const result = run({quota: 5999});
+  const result = run({quota: 5999,tokenRate:250});
   assert.equal(result.limitReports, 1);
   assert.equal(result.served, 5);
   assert.equal(result.fallback, 295);
@@ -31,6 +45,15 @@ test("a quota shortfall is handled manually, charged only within the allowance",
   close(result.tokenCosts, 3.75);
   close(result.cashValue, 337.5);
   close(result.subscription, 14500);
+});
+
+test("metered API and GPU profiles price the same demand with different costs", () => {
+  const api=run({gpuHours:0,gpuRate:0,tokenRate:250});
+  close(api.unitCost,3225/450);
+  close(api.contribution,11275);
+  assert.equal(api.operatorBreakEvenSeats,2);
+  assert.equal(run({price:0}).operatorBreakEvenSeats,null);
+  assert.equal(run({fixed:0,gpuHours:0,price:0}).operatorBreakEvenSeats,1);
 });
 
 test("zero token allowance gives no benefit and one fee per paid seat", () => {

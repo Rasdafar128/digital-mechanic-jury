@@ -42,7 +42,7 @@ function mostRelevant(){
 function selectors(){
   if(!vehicles.length)return '';
   const options=vehicles.map(v=>'<option value="'+esc(v.vehicle_id)+'" '+(v.vehicle_id===selectedVehicle?'selected':'')+'>'+esc([v.vehicle_id,v.model||v.make,v.engine_model].filter(Boolean).join(' · '))+'</option>').join('');
-  const checks=sessionList(vehicleById(selectedVehicle)).map(c=>'<option value="'+esc(c.session_id)+'" '+(c.session_id===selectedInspection?'selected':'')+'>'+esc(shortDate(c.checked_at)+' · '+c.session_id)+'</option>').join('');
+  const checks=sessionList(vehicleById(selectedVehicle)).map(c=>'<option value="'+esc(c.session_id)+'" '+(c.session_id===selectedInspection?'selected':'')+'>'+esc([shortDate(c.checked_at),statuses[c.status],c.session_id].filter(Boolean).join(' · '))+'</option>').join('');
   return '<section class="selectors"><label>Транспортное средство<select id="vehicle-select">'+options+'</select></label><label>Проверка<select id="inspection-select">'+checks+'</select></label>'+btn('run-diagnosis','Получить результат диагностики →','primary')+'</section>';
 }
 async function diagnoseVehicle(button,openChat=true){
@@ -51,7 +51,7 @@ async function diagnoseVehicle(button,openChat=true){
   const vehicleId=selectedVehicle, inspection=selectedInspection;
   try{
     const row=await api('/api/diagnose',{vehicle_id:vehicleId,session_id:inspection});
-    if(vehicleId!==selectedVehicle || inspection!==selectedInspection)return;
+    if(vehicleId!==selectedVehicle || inspection!==selectedInspection || session.section!=='overview' || (button && !button.isConnected))return;
     acceptCase(row,false);if(openChat)go('chat');
   }catch(e){notice(e.message);}finally{if(button)button.disabled=false;}
 }
@@ -113,7 +113,7 @@ async function api(path, payload) {
 function remember() {
   try { sessionStorage.setItem('mechanic.case',JSON.stringify({id:current().id,demo:session.demo})); } catch {}
 }
-function acceptCase(record,demo) {
+function acceptCase(record,demo,section='overview') {
   if (!record?.id || !record.analysis) throw new Error('Сервис не вернул результат разбора.');
   stopVoice();
   session.record = record;
@@ -121,7 +121,7 @@ function acceptCase(record,demo) {
   if(vehicle){selectedVehicle=vehicle.vehicle_id;selectedInspection=recordML().session_id||sessionList(vehicle)[0]?.session_id||'';}
   selectionDirty=false;
   session.demo = demo || record.report?.sample === true;
-  session.section='overview';
+  session.section=section;
   remember();
   render();
 }
@@ -137,10 +137,12 @@ function go(section) {
   stopVoice();
   if (!(section in nav)) return;
   if (!current()) { openImport(); return; }
-  session.section=section;
-  notice('');
+  const needsDiagnosis=selectionDirty && section!=='overview' && section!=='fleet';
+  session.section=needsDiagnosis?'overview':section;
+  notice(needsDiagnosis?'Сначала получите результат диагностики для '+selectedVehicle+' · '+selectedInspection+'.':'');
   render();
   window.scrollTo({top:0,behavior:'instant'});
+  if(needsDiagnosis)$('#run-diagnosis')?.focus({preventScroll:true});
 }
 function sourceRow(s,i) {
   return '<button class="source-row" data-source="'+i+'"><span class="fileicon" aria-hidden="true">▤</span><span class="sourceinfo"><strong>'+esc(s.title || s.source || 'Руководство')+'</strong><small>'+'['+(i+1)+'] '+esc(s.source)+' · '+esc(pageName(s))+'</small></span><span class="arr" aria-hidden="true">↗</span></button>';
@@ -155,6 +157,16 @@ function ticketTeaser() {
   const existing=ticket?.status==='confirmed'||ticket?.status==='draft';
   return '<section class="card ticket-card"><h2>Заявка ТОиР</h2><p>'+(existing?(ticket.status==='confirmed'?'Заявка на дефектовку подтверждена. Доступен экспорт JSON.':'Черновик готов. Проверьте данные перед подтверждением.'):'Передайте результат разбора на дефектовку. Механик проверяет и подтверждает черновик.')+'</p>'+btn(existing?'open-ticket':'prepare-ticket',existing?'Открыть заявку →':'Подготовить заявку →')+'</section>';
 }
+function mlReadings(ml) {
+  const quality={good:'Хорошее',warning:'С замечаниями',bad:'Плохое'};
+  const readings=[
+    ['Индекс аномалии',typeof ml.anomaly_score==='number'?fmt(ml.anomaly_score)+' / 1':null],
+    ['Уверенность ML',typeof ml.confidence==='number'?Math.round(ml.confidence*100)+'%':null],
+    ['Качество записи',quality[ml.signal_quality]||ml.signal_quality]
+  ].filter(([,value])=>value!=null);
+  return readings.length ? '<dl class="signal-readings">'+readings.map(([name,value])=>
+    '<div><dt>'+esc(name)+'</dt><dd>'+esc(value)+'</dd></div>').join('')+'</dl>' : '';
+}
 function overview(){
   if(selectionDirty)return viewTitle('Диагностика двигателя')+selectors()+'<section class="card"><h2>Выбрана проверка '+esc(selectedInspection)+'</h2><p class="small spaced">Нажмите «Получить результат диагностики», чтобы получить вердикт для '+esc(selectedVehicle)+'.</p></section>';
   const a=analysis(), sources=list(a.sources), rows=list(a.findings);
@@ -162,10 +174,11 @@ function overview(){
   const vehicle=assetId() || (typeof report.vehicle==='string' ? report.vehicle : '');
   const reportId=recordML().session_id || (typeof report.report_id==='string' ? report.report_id : '');
   const identifier=[vehicle, reportId].filter(Boolean).map(esc).join(' · ');
-  const findings = rows.length ? '<div class="measurements"><table><thead><tr><th>Параметр</th><th>Значение</th><th>Ориентир</th><th>Оценка</th></tr></thead><tbody>'+rows.map(f=>'<tr><td>'+esc(f.label)+'</td><td class="measure">'+esc([fmt(f.value),f.unit].filter(Boolean).join(' '))+'</td><td>'+esc(fmt(f.reference)||'—')+'</td><td>'+badge(f.status)+'</td></tr>').join('')+'</tbody></table></div>' : '<p class="small">В отчёте нет распознанных показаний. Откройте исходный JSON для проверки.</p>';
+  const signal = statuses[statusOf()] && mlReadings(recordML());
+  const findings = signal || (rows.length ? '<div class="measurements"><table><thead><tr><th>Параметр</th><th>Значение</th><th>Ориентир</th><th>Оценка</th></tr></thead><tbody>'+rows.map(f=>'<tr><td>'+esc(f.label)+'</td><td class="measure">'+esc([fmt(f.value),f.unit].filter(Boolean).join(' '))+'</td><td>'+esc(fmt(f.reference)||'—')+'</td><td>'+badge(f.status)+'</td></tr>').join('')+'</tbody></table></div>' : '<p class="small">В отчёте нет распознанных показаний. Откройте исходный JSON для проверки.</p>');
   return viewTitle('Диагностика двигателя')+selectors()+
-    '<section class="hero"><canvas id="engine-art" class="hero-art" aria-hidden="true"></canvas><div class="hero-content"><p class="kicker">Двигатель'+(identifier?' · '+identifier:'')+'</p><h2>'+esc(a.model||'Модель не указана')+'</h2><div class="hero-meta">'+badge(statusOf()==='check_failed'?'unknown':a.severity,statuses[statusOf()])+(assetId()&&vehicleById(assetId())?'<span class="tag demo">Проверка из парка</span>':session.demo?'<span class="tag demo">Учебный отчёт</span>':'<span class="tag demo">Отчёт пользователя</span>')+'</div><div class="hero-actions">'+btn('open-chat','Спросить механика&nbsp; ↗','lime')+'<button id="show-json" class="hero-link">Исходный JSON</button><button id="show-history" class="hero-link">История машины</button></div></div></section>'+
-    '<div class="layout"><div class="stack"><section class="card"><div class="cardhead"><h2>Заключение по отчёту</h2></div><p class="summary">'+esc(a.summary || 'Заключение отсутствует.')+'</p></section>'+(vehicleById(assetId())?'<section class="card">'+trend(vehicleById(assetId()))+'</section>':'')+'<section class="card"><div class="cardhead"><h2>Показания ML</h2><span class="count">'+rows.length+'</span></div>'+findings+'</section><section class="card"><h2>Разбор отклонений</h2>'+bullets('Возможные причины',a.causes)+bullets('Риски',a.risks)+bullets('Следующие действия',a.actions)+bullets('Ограничения',a.limitations)+'</section></div><div class="stack"><section class="card"><div class="cardhead"><h2>Страницы руководств</h2><span class="count">'+sources.length+'</span></div>'+(sources.length?sources.slice(0,3).map(sourceRow).join(''):'<p class="small">Подходящие страницы не найдены.</p>')+(sources.length>3?btn('all-sources','Все страницы →','text'):'')+'</section><section class="card"><h2>Инструкция механику</h2><p class="small spaced">Проверки по руководству с привязкой к страницам и оригиналом на русском.</p><div class="spaced">'+btn('open-instruction','Открыть инструкцию →','neutral')+'</div></section>'+ticketTeaser()+'</div></div>';
+    '<section class="hero"><canvas id="engine-art" class="hero-art" aria-hidden="true"></canvas><div class="hero-content"><p class="kicker">Двигатель'+(identifier?' · '+identifier:'')+'</p><h2>'+esc(a.model||'Модель не указана')+'</h2><div class="hero-meta">'+badge(statusOf()==='check_failed'?'unknown':a.severity,statuses[statusOf()])+(assetId()&&vehicleById(assetId())?'<span class="tag demo">Проверка из парка</span>':session.demo?'<span class="tag demo">Учебный отчёт</span>':'<span class="tag demo">Отчёт пользователя</span>')+'</div><p class="hero-verdict">'+esc(a.summary||'Заключение отсутствует.')+'</p><div class="hero-actions">'+btn('open-chat','Спросить механика&nbsp; ↗','lime')+'<button id="show-json" class="hero-link">Исходный JSON</button><button id="show-history" class="hero-link">История машины</button></div></div></section>'+
+    '<div class="layout"><div class="stack"><section class="card"><div class="cardhead"><h2>Показания ML</h2></div>'+findings+'</section>'+(vehicleById(assetId())?'<section class="card">'+trend(vehicleById(assetId()))+'</section>':'')+'<section class="card"><h2>Разбор отклонений</h2>'+bullets('Возможные причины',a.causes)+bullets('Риски',a.risks)+bullets('Следующие действия',a.actions)+bullets('Ограничения',a.limitations)+'</section></div><div class="stack"><section class="card"><div class="cardhead"><h2>Страницы руководств</h2><span class="count">'+sources.length+'</span></div>'+(sources.length?sources.slice(0,3).map(sourceRow).join(''):'<p class="small">Подходящие страницы не найдены.</p>')+(sources.length>3?btn('all-sources','Все страницы →','text'):'')+'</section><section class="card"><h2>Инструкция механику</h2><p class="small spaced">Проверки по руководству с привязкой к страницам и оригиналом на русском.</p><div class="spaced">'+btn('open-instruction','Открыть инструкцию →','neutral')+'</div></section>'+ticketTeaser()+'</div></div>';
 }
 function sourceView(){
   const sources=list(analysis().sources);
@@ -222,16 +235,27 @@ function displayMessage(m,i){
   const label=lang==='ru'?'':(status==='translated'?'Перевод':status==='partial'?'Частичный перевод':'Доступен русский оригинал');
   const originalLine=original && original!==m.text ? '<details><summary>Русский оригинал</summary><p lang="ru">'+esc(original)+'</p></details>':'';
   const sources=list(m.sources).map((s,j)=>'<button class="btn text" data-chat-source="'+i+','+j+'">['+(j+1)+'] '+esc(s.source)+' · '+esc(pageName(s))+' ↗</button>').join('');
+  let nextAction='';
+  if(m.ticket?.id && m.ticket.id===current().ticket?.id){
+    nextAction='<button class="btn neutral" data-chat-ticket>Открыть заявку →</button>';
+  }else if(m.tool==='diagnose' && m.case_id && m.case_id!==current().id){
+    nextAction='<button class="btn neutral" data-chat-case="'+esc(m.case_id)+'">Открыть результат диагностики →</button>';
+  }
   const read=canSpeak()?'<button class="voice-btn" data-speak="'+i+'">▷ '+(status==='partial'?'Озвучить оригинал':'Озвучить ответ')+'</button>':'';
-  return '<div class="message assistant"><b>Цифровой механик</b>'+(label?'<span class="mode-label">'+label+'</span>':'')+'<p lang="'+esc(status==='original'?'ru':lang)+'">'+esc(m.text)+'</p>'+originalLine+'<div class="answer-refs">'+sources+'</div>'+read+'</div>';
+  return '<div class="message assistant"><b>Цифровой механик</b>'+(label?'<span class="mode-label">'+label+'</span>':'')+'<p lang="'+esc(status==='original'?'ru':lang)+'">'+esc(m.text)+'</p>'+originalLine+'<div class="answer-refs">'+sources+'</div>'+nextAction+read+'</div>';
 }
 function chatView(){
   const prompts={ru:['Какие причины возможны?','Какие проверки провести?','Чем это опасно?'],tg:['Сабабҳои эҳтимолӣ кадоманд?','Кадом санҷишҳоро гузаронам?','Ин чӣ хатар дорад?'],uz:['Qanday sabablar boʻlishi mumkin?','Qanday tekshiruvlar oʻtkazish kerak?','Bu nimasi bilan xavfli?'],hi:['संभावित कारण क्या हैं?','कौन सी जाँच करनी चाहिए?','इसमें क्या जोखिम है?']};
-  const history=messages(), qs=prompts[session.language]||prompts.ru;
+  const history=messages(), qs=[...(prompts[session.language]||prompts.ru)];
+  if(session.language==='ru' && statusOf()==='anomaly'){
+    if(recordML().anomaly_type==='F01')qs[0]='Какой тепловой зазор клапанов?';
+    qs[2]='Можно ли своим ходом перегнать машину на базу?';
+  }
+  const pending=session.pending===current();
   const chatlog=history.length?history.map(displayMessage).join(''):'<p class="small">Задайте вопрос по результатам проверки или руководству для этого двигателя.</p>';
-  const quick=qs.map(q=>'<button data-prompt="'+esc(q)+'" '+(session.pending?'disabled':'')+'>'+esc(q)+'</button>').join('');
+  const quick=qs.map(q=>'<button data-prompt="'+esc(q)+'" '+(pending?'disabled':'')+'>'+esc(q)+'</button>').join('');
   const voice=recognitionClass()?btn('dictate','● Диктовать','neutral'):'<span class="small voice-hint">Голосовой ввод недоступен в этом браузере или соединении.</span>';
-  return viewTitle('Диалог с механиком',analysis().model)+'<section class="card verdict"><div class="cardhead"><h2>Вердикт диагностики</h2>'+badge(statusOf()==='check_failed'?'unknown':analysis().severity,statuses[statusOf()])+'</div><p>'+esc(analysis().summary)+'</p>'+bullets('Риски',list(analysis().risks).slice(0,1))+bullets(statusOf()==='check_failed'?'Повторная запись':'Рекомендация',list(analysis().actions).slice(0,1))+ (assetId()?'<p class="small">'+esc(assetId())+' · '+esc(recordML().session_id)+'</p>':'')+'</section><section class="card"><div class="cardhead chathead"><h2>Обсуждение отчёта</h2>'+languageSelect('chat-language','Язык ответа')+'</div><div class="chatlog" aria-live="polite">'+chatlog+'</div><div class="quick">'+quick+'</div><form id="chat-form"><label><span class="vh">Вопрос по отчёту</span><textarea id="question" required maxlength="2000" rows="2" '+(session.pending?'disabled':'')+' placeholder="Что проверить механику?"></textarea></label><div class="chat-actions">'+voice+'<button class="btn primary" type="submit" '+(session.pending?'disabled':'')+'>'+(session.pending?'Ищем ответ…':'Отправить ↑')+'</button></div><p id="voice-state" class="small" role="status"></p></form></section>';
+  return viewTitle('Диалог с механиком',analysis().model)+'<section class="card verdict"><div class="cardhead"><h2>Вердикт диагностики</h2>'+badge(statusOf()==='check_failed'?'unknown':analysis().severity,statuses[statusOf()])+'</div><p>'+esc(analysis().summary)+'</p>'+bullets('Риски',list(analysis().risks).slice(0,1))+bullets(statusOf()==='check_failed'?'Повторная запись':'Рекомендация',list(analysis().actions).slice(0,1))+ (assetId()?'<p class="small">'+esc(assetId())+' · '+esc(recordML().session_id)+'</p>':'')+'</section><section class="card"><div class="cardhead chathead"><h2>Обсуждение отчёта</h2>'+languageSelect('chat-language','Язык ответа')+'</div><div class="chatlog" aria-live="polite">'+chatlog+'</div><div class="quick">'+quick+'</div><form id="chat-form"><label><span class="vh">Вопрос по отчёту</span><textarea id="question" required maxlength="2000" rows="2" '+(pending?'disabled':'')+' placeholder="Что проверить механику?"></textarea></label><div class="chat-actions">'+voice+'<button class="btn primary" type="submit" '+(pending?'disabled':'')+'>'+(pending?'Ищем ответ…':'Отправить ↑')+'</button></div><p id="voice-state" class="small" role="status"></p></form></section>';
 }
 function stopVoice(){
   if(activeRecognition){const rec=activeRecognition;activeRecognition=null;try{rec.abort();}catch{}}
@@ -287,7 +311,7 @@ function speak(button,text,lang){
 function renderDelivery(ticket,delivery){
   if(ticket.status!=='confirmed'||!ticket.toir_payload)return '';
   if(delivery?.status==='delivered'){
-    return '<div class="delivery"><h3>Заявка доставлена</h3><p>'+esc(delivery.target==='demo'?'Учебная система ТОиР':'Корпоративная система ТОиР')+'</p><p class="small">Квитанция '+esc(delivery.receipt_id||'без номера')+'</p></div>';
+    return '<div class="delivery"><h3>Заявка доставлена</h3><p>'+esc(delivery.target==='demo'?'Учебная система ТОиР':'Сервис ТОиР по HTTP')+'</p><p class="small">Квитанция '+esc(delivery.receipt_id||'без номера')+'</p></div>';
   }
   const pending=delivery?.status==='pending';
   if(delivery?.status==='rejected')return '<div class="delivery"><h3>Система отклонила заявку</h3><p>'+esc(delivery.message||'Уточните поля заявки.')+'</p>'+btn('deliver-ticket','Повторить передачу','neutral')+'</div>';
@@ -344,12 +368,23 @@ async function confirmTicket(button) {
   }catch(error){notice(error.message);}
   finally{button.disabled=false;}
 }
+async function openChatDiagnosis(caseId,record){
+  try{
+    const snapshot=await api('/api/cases/'+encodeURIComponent(caseId));
+    if(current()!==record || session.section!=='chat')return;
+    acceptCase(snapshot,false,'chat');
+    window.scrollTo({top:0,behavior:'instant'});
+    notice('Повторная диагностика завершена. Открыт новый разбор.');
+  }catch(error){
+    if(current()===record)notice(error.message);
+  }
+}
 async function ask(q){
   const record=current();
   const question=q.trim();
-  if(session.pending||!question) return;
+  if(session.pending===record||!question) return;
   stopVoice();
-  session.pending=true;
+  session.pending=record;
   const prev=record.messages;
   record.messages=[...messages(),{role:'user',text:question}];
   render(); notice('');
@@ -357,12 +392,17 @@ async function ask(q){
     const result=await api('/api/cases/'+encodeURIComponent(record.id)+'/chat',{question,language:session.language});
     if(current()!==record)return;
     record.messages.push({...result,role:'assistant'});
-    if(result.ticket)record.ticket=result.ticket;
+    if(result.ticket){
+      record.ticket=result.ticket;
+      if(session.section==='chat')go('ticket');
+    }else if(result.tool==='diagnose' && result.case_id && result.case_id!==record.id && session.section==='chat'){
+      await openChatDiagnosis(result.case_id,record);
+    }
   }catch(error){
     if(current()===record){record.messages=prev;notice(error.message);}
     return;
   }finally{
-    session.pending=false;
+    if(session.pending===record)session.pending=false;
     if(current()===record){render(); if(session.section==='chat'){if(record.messages===prev) $('#question').value=question;$('#question').focus({preventScroll:true});}}
   }
 }
@@ -418,6 +458,8 @@ document.addEventListener('click',event=>{
   if(el.dataset.nav){go(el.dataset.nav);return;}
   if(el.dataset.source!==undefined){showSource(list(analysis().sources)[Number(el.dataset.source)]);return;}
   if(el.dataset.chatSource){const [i,j]=el.dataset.chatSource.split(',').map(Number);showSource(list(messages()[i]?.sources)[j]);return;}
+  if(el.hasAttribute('data-chat-ticket')){go('ticket');return;}
+  if(el.dataset.chatCase){openChatDiagnosis(el.dataset.chatCase,current());return;}
   if(el.dataset.prompt){ask(el.dataset.prompt);return;}
   if(el.dataset.speak!==undefined){
     const message=messages()[Number(el.dataset.speak)];
@@ -503,14 +545,24 @@ async function start(){
   try{
     const fleet=await api('/api/fleet');
     vehicles=list(fleet.vehicles);
-    const initial=mostRelevant();
+    const params=new URLSearchParams(window.location.search);
+    const linkedVehicle=vehicleById(params.get('vehicle'));
+    const linkedCheck=sessionList(linkedVehicle).find(item=>item.session_id===params.get('check'));
+    const linked=linkedCheck ? {v:linkedVehicle,check:linkedCheck} : null;
+    const initial=linked || mostRelevant();
     if(initial){selectedVehicle=initial.v.vehicle_id;selectedInspection=initial.check.session_id;}
-    if(saved?.id){
+    if(!linked && saved?.id){
       try{acceptCase(await api('/api/cases/'+encodeURIComponent(saved.id)),saved.demo);return;}catch{}
     }
     if(!initial)throw new Error('В парке нет доступных проверок.');
     const result=await api('/api/diagnose',{vehicle_id:selectedVehicle,session_id:selectedInspection});
-    acceptCase(result,false);
+    acceptCase(result,false,linked?'chat':'overview');
+    if(linked){
+      params.delete('vehicle');
+      params.delete('check');
+      const search=params.toString();
+      history.replaceState(null,'',window.location.pathname+(search?'?'+search:'')+window.location.hash);
+    }
   }catch(error){
     view.innerHTML=viewTitle('Диагностика двигателя')+'<section class="card"><h2>Не удалось открыть отчёт</h2><p class="intro">'+esc(error.message)+'</p>'+btn('retry','Повторить')+'</section>';
   }

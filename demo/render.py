@@ -112,6 +112,36 @@ def make_audio(scenes, folder, voice):
     return path
 
 
+def write_subtitles(scenes, path, separator=','):
+    def timestamp(frames):
+        ms = round(frames * 1000 / FPS)
+        seconds, millis = divmod(ms, 1000)
+        minutes, seconds = divmod(seconds, 60)
+        hours, minutes = divmod(minutes, 60)
+        return f'{hours:02}:{minutes:02}:{seconds:02}{separator}{millis:03}'
+
+    offset = 0
+    entries = []
+    for i, scene in enumerate(scenes, 1):
+        end = offset + scene['frames']
+        entries.append(f"{i}\n{timestamp(offset)} --> {timestamp(end)}\n{scene['narration']}\n")
+        offset = end
+    header = 'WEBVTT\n\n' if path.suffix == '.vtt' else ''
+    path.write_text(header + '\n'.join(entries), encoding='utf-8')
+
+
+def detail_crop(frame, bounds):
+    if not bounds:
+        return frame
+    height, width = frame.shape[:2]
+    aspect = W / (H - 100)
+    crop_width = min(width, max(670, bounds['width'] + 85, (bounds['height'] + 70) * aspect))
+    crop_height = min(height, crop_width / aspect)
+    left = round(max(0, min(width - crop_width, bounds['x'] + bounds['width'] / 2 - crop_width / 2)))
+    top = round(max(0, min(height - crop_height, bounds['y'] + bounds['height'] / 2 - crop_height / 2)))
+    return frame[top:top + round(crop_height), left:left + round(crop_width)]
+
+
 def render(story, output, voice):
     scenes = json.loads(story.read_text())
     with tempfile.TemporaryDirectory() as directory:
@@ -127,8 +157,12 @@ def render(story, output, voice):
                 scene['_voice'] = audio
             scene['frames'] = math.ceil(duration*FPS)
         sound = make_audio(scenes,temp,voice)
+        captions = temp / 'captions.srt'
+        write_subtitles(scenes,captions)
         args=['ffmpeg','-loglevel','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s',f'{W}x{H}',
-              '-r',str(FPS),'-i','-','-i',str(sound),'-c:v','libx264','-preset','fast','-crf','17',
+              '-r',str(FPS),'-i','-','-i',str(sound),'-i',str(captions),
+              '-map','0:v:0','-map','1:a:0','-map','2:s:0','-c:s','mov_text','-metadata:s:s:0','language=rus',
+              '-c:v','libx264','-preset','fast','-crf','17',
               '-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-movflags','+faststart',str(output)]
         proc = subprocess.Popen(args,stdin=subprocess.PIPE)
         try:
@@ -152,7 +186,7 @@ def render(story, output, voice):
                             last_index += 1
                             if not ok: break
                         if frame is None: raise ValueError('Empty recording')
-                        content = cv2.cvtColor(frame,cv2.COLOR_BGR2RGB)
+                        content = cv2.cvtColor(detail_crop(frame,scene.get('focus')),cv2.COLOR_BGR2RGB)
                         width = min(W,round(content.shape[1]*(H-100)/content.shape[0]))
                         height = round(content.shape[0]*width/content.shape[1])
                         resized = cv2.resize(content,(width,height),interpolation=cv2.INTER_AREA)
@@ -170,6 +204,7 @@ def render(story, output, voice):
             proc.stdin.close()
             result = proc.wait()
         if result: raise RuntimeError(f'FFmpeg returned {result}')
+        write_subtitles(scenes, output.with_suffix('.ru.vtt'), separator='.')
 
 
 if __name__=='__main__':

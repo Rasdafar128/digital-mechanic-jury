@@ -2,7 +2,7 @@
   const { fields, calculate } = MechanicEconomics;
   const find = id => document.getElementById(id);
   const formatter = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 });
-  const results = { netCash: "₽", cashValue: "₽", savedHours: "ч", unitCost: "₽", laborValue: "₽", calls: "", totalCosts: "₽", payback: "мес.", firstYear: "₽", subscription: "₽", tokenCosts: "₽", contribution: "₽", margin: "%", fallback: "отч." };
+  const results = { netCash: "₽", cashValue: "₽", savedHours: "ч", unitCost: "₽", costPerReport: "₽", breakEvenPerSeat: "отч.", operatorBreakEvenSeats:"мест", laborValue: "₽", calls: "", totalCosts: "₽", payback: "мес.", firstYear: "₽", subscription: "₽", tokenCosts: "₽", contribution: "₽", margin: "%", fallback: "отч." };
   fields.forEach(field => {
     const label = document.createElement("label");
     label.textContent = field.label;
@@ -46,7 +46,7 @@
     find("status").textContent = changed ? "Ваш сценарий · расчёт по введённым данным" : "Пример для пилота · тариф и нагрузка предполагаемые";
     for (const [key, unit] of Object.entries(results)) {
       const value = data?.[key];
-      const missing = { unitCost: "Нет запросов", payback: "Не достигается", margin: "Нет выручки" }[key];
+      const missing = { unitCost: "Нет запросов", costPerReport: "Нет разборов", breakEvenPerSeat: "Не достигается", operatorBreakEvenSeats:"Не достигается", payback: "Не достигается", margin: "Нет выручки" }[key];
       find(key).textContent = invalid ? "—" : value === null ? missing : formatter.format(value) + (unit ? " " + unit : "");
     }
     find("duration").textContent = data?.averageMinutes != null
@@ -57,6 +57,12 @@
   }
   find("form").addEventListener("submit", event => event.preventDefault());
   find("form").addEventListener("input", refresh);
+  find("api-example").addEventListener("click", () => {
+    find("gpuHours").value=0;
+    find("gpuRate").value=0;
+    find("tokenRate").value=250;
+    refresh();
+  });
   find("reset").addEventListener("click", () => {
     fields.forEach(field => { find(field.key).value = field.initial; });
     refresh();

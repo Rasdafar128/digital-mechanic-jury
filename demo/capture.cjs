@@ -59,8 +59,11 @@ async function record() {
     page.on('response', r => {if (r.url().includes('/api/') && r.status() >= 400) errors.push(r.url()+' '+r.status());});
     const clock = Date.now();
     const pause = ms => page.waitForTimeout(Math.round(ms * (Number(process.env.DEMO_PACE) || 1)));
-    const mark = (heading,narration,seconds) => chapters.push({heading,narration,seconds,
-      capture:'raw.webm',start:(Date.now()-clock)/1000,clip_seconds:seconds});
+    async function mark(heading,narration,seconds,focus) {
+      if (focus) await focus.scrollIntoViewIfNeeded();
+      chapters.push({heading,narration,seconds,capture:'raw.webm',start:(Date.now()-clock)/1000,
+        clip_seconds:focus ? 1.5 : seconds,focus:focus ? await focus.boundingBox() : undefined});
+    }
     async function click(locator) {
       await locator.scrollIntoViewIfNeeded();
       await locator.hover();
@@ -86,13 +89,13 @@ async function record() {
       await page.locator('#question').waitFor();
     }
     await page.locator('#run-diagnosis').waitFor();
-    mark('Сигнал по машине автопарка','Механик выбирает машину и проверку. Клапанный механизм Ярославского дизеля требует внимания.',4);
+    await mark('Сигнал по машине автопарка','В проверке ЯМЗ пятьсот тридцать шесть обнаружено отклонение в клапанном механизме.',4,page.locator('.hero'));
     await pause(1100);
     await diagnose('O658MX98','S-0063');
     await pause(2000);
-    await ask('Какой тепловой зазор клапанов?');
+    const clearance=await ask('Какой тепловой зазор клапанов?');
     await page.getByText(/0,30|0[.,]3[–-]/).last().waitFor();
-    mark('Нормативы по модели двигателя','Помощник находит зазоры клапанов в руководстве именно этого двигателя и показывает страницу.',4);
+    await mark('Тепловой зазор по руководству','Помощник находит зазоры клапанов в руководстве этого двигателя и указывает страницу.',4,clearance);
     await pause(2300);
     await nav('sources');
     const source = page.locator('.docgrid article').filter({hasText:'173'}).locator('button[data-source]').first();
@@ -108,28 +111,28 @@ async function record() {
     await receipt.waitFor();
     await receipt.scrollIntoViewIfNeeded();
     console.log('ТОиР:',await receipt.innerText());
-    mark('Квитанция ТОиР','Механик подтверждает заявку. Система обслуживания принимает её и возвращает номер.',3);
+    await mark('Квитанция ТОиР','После подтверждения заявки сервис ТОиР возвращает номер.',3,receipt);
     await pause(2800);
     await nav('chat');
     const refusal=await ask('Можно ли своим ходом перегнать машину на базу?');
     await refusal.filter({hasText:/недостаточно|недостаточ/}).waitFor();
     await refusal.scrollIntoViewIfNeeded();
-    mark('Решение о перегоне','Данных для разрешения на перегон нет. Помощник направляет машину на дефектовку.',3);
+    await mark('Можно ли перегнать машину?','Для решения о перегоне в руководстве недостаточно данных. Нужна дефектовка.',3,refusal);
     await pause(2750);
     await diagnose('P456AT178','S-0003');
     await page.locator('main').filter({hasText:/[Пп]овтор.*запис/}).waitFor();
-    mark('Сбой акустической проверки','При плохой записи помощник просит повторить проверку и не ставит диагноз.',3);
+    await mark('Сбой акустической проверки','При плохой записи помощник просит повторить проверку.',3,page.locator('.verdict'));
     await pause(2600);
     await nav('fleet');
     await click(page.locator('[data-fleet-filter=quarantine]'));
     await click(page.locator('[data-fleet-history]').first());
     await page.locator('#detail-dialog figure').waitFor();
-    mark('История приоритетной машины','Главный механик видит приоритетные машины и динамику последних проверок.',3);
+    await mark('История приоритетной машины','Главный механик открывает машины в карантине и видит историю проверок.',3,page.locator('#detail-dialog figure'));
     await pause(2300);
     await click(page.locator('#detail-dialog [data-close]'));
     await click(page.getByRole('link',{name:'Экономика'}));
     await page.locator('#netCash').waitFor();
-    mark('Экономика пилота','При трёхстах отчётах в месяц модель даёт сорок пять часов и семнадцать тысяч рублей. Это сценарная оценка.',4);
+    await mark('Расчёт для автопарка','В калькуляторе можно задать нагрузку своего парка и оценить эффект после оплаты подписки.',4,page.locator('.results'));
     await pause(3200);
     if (errors.length) throw Error(errors.join('\n'));
     const video = page.video();
