@@ -597,6 +597,36 @@ def _torque_context(history, model):
     return citations if components in ({"N01"}, {"N02"}) else []
 
 
+# Catalog designations in the supplied manuals, including build suffixes.
+CATALOG_NUMBER = re.compile(r"""
+    (?<!\w)
+    (?:\d{2,8}[ \t]*[.\-‐‑‒–—−][ \t]*\d{5,}|\d{9,})
+    (?:[ \t]*[-‐‑‒–—−][ \t]*\d[\da-zа-яё]*|[-‐‑‒–—−][a-zа-яё][\da-zа-яё]*|[./][\da-zа-яё]+)*
+    (?!\w)
+""", re.I | re.X)
+DASHES = str.maketrans(dict.fromkeys("‐‑‒–—−", "-"))
+
+
+def _catalog_numbers(text):
+    return {re.sub(r"\s+", "", match).translate(DASHES).casefold() for match in CATALOG_NUMBER.findall(text)}
+
+
+def _qualified_pages(pages, numbers):
+    result = []
+    for page in pages:
+        facts = []
+        for fact in page.get("facts", []):
+            # Only explicitly grouped alternatives can share a catalog-specific
+            # answer. Every requested number must be covered by this fact.
+            alternatives = fact.get("variants") or [fact["text"]]
+            text = " ".join(line for line in alternatives if numbers & _catalog_numbers(line))
+            if numbers <= _catalog_numbers(text):
+                facts.append({"kind": fact["kind"], "text": text})
+        if facts:
+            result.append(dict(page, facts=facts, text=" ".join(f["text"] for f in facts)))
+    return result
+
+
 def answer(report, pages, question, history=None, calls=None):
     question = normalized_question(_string(question, 2000))
     if not question:
@@ -622,8 +652,18 @@ def answer(report, pages, question, history=None, calls=None):
     if any(_key(m) != _key(model) for m in re.findall(model_pattern, question, re.I)):
         return {"text": NO_ANSWER, "sources": [], "mode": "abstain"}
     question = re.sub(model_pattern, " ", question, flags=re.I)
+    # A manual designation followed by РЭ or РК identifies a document.
+    part_query = re.sub(r"\b\d{3,6}\.\d{7}\s+(?:РЭ|РК)\b", " ", question, flags=re.I)
+    catalog_numbers = _catalog_numbers(part_query)
+    if catalog_numbers:
+        question = re.sub(r"\b(?:артикул\w*|по каталогу|каталожн\w* номер\w*|под номером|с номером)\s*[:№]?\s*(?=\d)",
+                          "", question, flags=re.I)
     last_text = history[-1].get("text") if isinstance(history, list) and history and isinstance(history[-1], dict) else None
     torque_pages = _torque_context(history, model)
+    if catalog_numbers and torque_pages and re.fullmatch(r"\s*(?:а\s+)?(?:для\s+)?(?:шатуна\s*)?[?!.\s]*",
+                                                        CATALOG_NUMBER.sub("", part_query), re.I):
+        fastener = "шатунных болтов" if torque_pages[0].get("fault_code") == "N02" else "крышек коренных подшипников"
+        question = "Какой момент затяжки " + fastener + " для " + " и ".join(sorted(catalog_numbers)) + "?"
     if (last_text == CLARIFY_TORQUE or torque_pages) and not _intent(question):
         # Expand a component-only reply without losing qualifiers that retrieval
         # must match. A new standalone question still takes its normal route.
@@ -639,8 +679,18 @@ def answer(report, pages, question, history=None, calls=None):
     generic_fasteners = _tokens("болт болта болты болтов гайка гайки гаек гайку крепёж крепления крышки соединения")
     unspecified_torque = (intent == "norm" and {"момен", "затяж"} <= focus and
                           torque_terms <= generic_fasteners)
-    if unspecified_torque:
+    if unspecified_torque and not catalog_numbers:
         if torque_pages and not torque_terms:
+            previous_question = next((t.get("question") or t.get("content") or t.get("text") for t in reversed(history)
+                                      if isinstance(t, dict) and (t.get("role") == "user" or t.get("question"))), "")
+            previous_numbers = _catalog_numbers(_string(previous_question, 2000))
+            if previous_numbers and _mock_status(report):
+                # Older saved turns may cite a whole table for one part. Look
+                # up that part in the current edition before repeating a value.
+                updated = _corpus_pages(model, fault_code=torque_pages[0]["fault_code"])
+                torque_pages = _qualified_pages(updated, previous_numbers)
+                if not torque_pages:
+                    return {"text": NO_ANSWER, "sources": [], "mode": "abstain"}
             # A repeat of a known specification needs only the authored norms
             # from the cited cards; a new search could choose another fastener.
             lines = [f"{fact['text']} [{index}]" for index, page in enumerate(torque_pages, 1)
@@ -733,6 +783,8 @@ def answer(report, pages, question, history=None, calls=None):
             ranked = [page for page in ranked if focus <= _page_terms(page)]
     if not ranked:
         return {"text": no_answer, "sources": [], "mode": "abstain"}
+    if catalog_numbers and official:
+        ranked = _qualified_pages(ranked, catalog_numbers)
     options, extracted = [], []
     for p in ranked[:6]:
         facts = _facts(p, intent, focus or topic) if intent else []
@@ -788,6 +840,7 @@ def answer(report, pages, question, history=None, calls=None):
         confirmed = [(phrase, p) for phrase, p in options
                      if any(f["kind"] == intent and f["text"] == phrase for f in p.get("facts", []))
                      and ((case_fact and p.get("fault_code") == report.get("anomaly_type"))
+                          or (official and catalog_numbers and intent == "norm" and catalog_numbers <= _catalog_numbers(phrase))
                           or (oil_pressure_norm and p.get("fault_code") == "N03")
                           or (operating_pressure and p.get("fault_code") != "N03"
                               and (p.get("fault_code") == "F02" or {"масла", "давле"} <= _tokens(p["title"]))

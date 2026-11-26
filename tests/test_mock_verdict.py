@@ -234,6 +234,65 @@ class MockVerdict(unittest.TestCase):
         mismatch = engine.answer(self.report, self.pages, "Какой момент затяжки шатунных болтов для ЗМЗ-5234.10?")
         self.assertEqual(mismatch["mode"], "abstain")
 
+    def test_catalog_number_selects_only_the_matching_rod_and_assembly_conditions(self):
+        first_question = "Какой момент затяжки шатунных болтов?"
+        for model in ("ЗМЗ-40904.10", "ЗМЗ-40905.10"):
+            report = dict(self.report, engine_model=model)
+            first = engine.answer(report, self.pages, first_question)
+            history = [{"question": first_question, **first}]
+            for part, value, other, angle in [("406.1004045-01", "66,6–73,5", "30±3", False),
+                                               ("409051.1004045‑00", "30±3", "66,6–73,5", True)]:
+                with self.subTest(model=model, part=part):
+                    question = f"А для {part}?"
+                    with patch("engine._select_with_model", return_value=[]):
+                        reply = engine.answer(report, self.pages, question, history)
+                    self.assertEqual([(p["doc_id"], p["pdf_page"]) for p in reply["sources"]], [("zmz409-rk", 230)])
+                    for passage in (reply["text"], reply["sources"][0]["text"]):
+                        self.assertIn(value, passage)
+                        self.assertNotIn(other, passage)
+                        self.assertEqual("90±5°" in passage, angle)
+                        self.assertEqual("трёх использований" in passage, angle)
+                    history.append({"question": question, **reply})
+                    repeat = engine.answer(report, self.pages, "А момент затяжки?", history)
+                    self.assertEqual(repeat["text"], reply["text"])
+                    self.assertEqual(engine.answer(report, self.pages, "Откуда это?", history)["sources"], reply["sources"])
+            both = engine.answer(report, self.pages, "Какой момент затяжки для 406.1004045-01 и 409051.1004045-00?")
+            self.assertIn("66,6–73,5", both["text"])
+            self.assertIn("30±3", both["text"])
+
+    def test_unverified_part_and_engine_combinations_never_supply_a_torque(self):
+        report = dict(self.report, engine_model="ЗМЗ-40905.10")
+        for model, part in [(report["engine_model"], part) for part in (
+                "406.1004045", "406.1004045-99", "406-1004045-99", "406.1004045-01А",
+                "406.1004045-011", "406.1004045-01/99", "406.1004045-01 и 409051.1004045-99")] + [
+                    ("ЯМЗ-536", "406.1004045-01"), ("ЗМЗ-5234.10", "409051.1004045-00")]:
+            with self.subTest(model=model, part=part):
+                reply = engine.answer(dict(report, engine_model=model), self.pages, f"Какой момент затяжки шатунных болтов для {part}?")
+                self.assertEqual((reply["mode"], reply["sources"]), ("abstain", []))
+        broad = engine.answer(report, self.pages, "Какой момент затяжки шатунных болтов?")
+        for part, expected in [("406.1004045-01", "66,6–73,5"), ("406.1004045-99", None)]:
+            saved = [{"question": f"Какой момент затяжки для {part}?", **broad}]
+            repeat = engine.answer(report, self.pages, "А момент затяжки?", saved)
+            if expected:
+                self.assertIn(expected, repeat["text"])
+                self.assertNotIn("30±3", repeat["text"])
+            else:
+                self.assertEqual((repeat["mode"], repeat["sources"]), ("abstain", []))
+
+    def test_catalog_number_limits_shared_belt_specification_to_documented_builds(self):
+        for model, suffix, known in [("ЗМЗ-40904.10", "21", True), ("ЗМЗ-40904.10", "31", True),
+                                     ("ЗМЗ-40904.10", "77", False), ("ЗМЗ-40905.10", "21", False)]:
+            with self.subTest(model=model, suffix=suffix):
+                report = dict(self.report, engine_model=model, anomaly_type="F04")
+                q = f"Какой прогиб ремня водяного насоса для 40904.1000400-{suffix}?"
+                reply = engine.answer(report, self.pages, q)
+                if known:
+                    self.assertEqual([p["pdf_page"] for p in reply["sources"]], [99])
+                    self.assertIn("14 ± 1 мм", reply["text"])
+                    self.assertIn("78,5 Н", reply["text"])
+                else:
+                    self.assertEqual((reply["mode"], reply["sources"]), ("abstain", []))
+
     def test_spoken_torque_questions_preserve_the_fastener_and_engine(self):
         pairs = (
             ("Каким моментом затягивать крышки коренных подшипников?",

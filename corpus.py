@@ -165,9 +165,13 @@ def search(model, fault_code=None, question='', limit=4):
         return []
     strong = [link(p,model) for score,p in candidates if score >= max(2,len(query)//2)]
     combined = []
+    seen = set()
     for p in [*strong,*exact,*result]:
-        if (p['doc_id'],p['pdf_page']) not in {(x['doc_id'],x['pdf_page']) for x in combined}:
+        topic = p.get('fault_code', '')
+        key = (p['doc_id'], p['pdf_page'], topic if topic.startswith('N') else '')
+        if key not in seen:
             combined.append(p)
+            seen.add(key)
         if len(combined)>=limit: break
     return combined
 
