@@ -3,7 +3,7 @@
 const $ = selector => document.querySelector(selector);
 const view = $('#view');
 const nav = {overview:'Диагностика',fleet:'Автопарк',sources:'Руководства',chat:'Диалог',ticket:'Заявка ТОиР'};
-const session = {record:null, section:'overview', demo:false, pending:false, samplePreset:false, language:'ru'};
+const session = {record:null, section:'overview', demo:false, pending:false, language:'ru'};
 const languages = {
   ru:{name:'Русский',locale:'ru-RU'},
   tg:{name:'Тоҷикӣ · таджикский',locale:'tg-TJ'},
@@ -48,16 +48,17 @@ function selectors(){
   if(!vehicles.length)return '';
   const options=vehicles.map(v=>'<option value="'+esc(v.vehicle_id)+'" '+(v.vehicle_id===selectedVehicle?'selected':'')+'>'+esc([v.vehicle_id,v.model||v.make,v.engine_model].filter(Boolean).join(' · '))+'</option>').join('');
   const checks=sessionList(vehicleById(selectedVehicle)).map(c=>'<option value="'+esc(c.session_id)+'" '+(c.session_id===selectedInspection?'selected':'')+'>'+esc([shortDate(c.checked_at),statuses[c.status],c.session_id].filter(Boolean).join(' · '))+'</option>').join('');
-  return '<section class="selectors"><label>Транспортное средство<select id="vehicle-select">'+options+'</select></label><label>Проверка<select id="inspection-select">'+checks+'</select></label>'+btn('run-diagnosis','Получить результат диагностики →','primary')+'</section>';
+  const needsResult=selectionDirty || assetId()!==selectedVehicle || recordML().session_id!==selectedInspection;
+  return '<section class="selectors '+(needsResult?'pending':'loaded')+'" aria-label="Выбор проверки"><label><span>'+icon('truck')+'Транспортное средство</span><select id="vehicle-select">'+options+'</select></label><label><span>'+icon('date')+'Проверка</span><select id="inspection-select">'+checks+'</select></label>'+(needsResult?btn('run-diagnosis','Получить результат диагностики'+icon('arrow'),'primary'):'')+'</section>';
 }
-async function diagnoseVehicle(button,openChat=true){
+async function diagnoseVehicle(button){
   if(!selectedVehicle || !selectedInspection) return;
   if(button)button.disabled=true;
   const vehicleId=selectedVehicle, inspection=selectedInspection;
   try{
     const row=await api('/api/diagnose',{vehicle_id:vehicleId,session_id:inspection});
     if(vehicleId!==selectedVehicle || inspection!==selectedInspection || session.section!=='overview' || (button && !button.isConnected))return;
-    acceptCase(row,false);if(openChat)go('chat');
+    acceptCase(row,false);
   }catch(e){notice(e.message);}finally{if(button)button.disabled=false;}
 }
 function chooseVehicle(vehicle,inspection){
@@ -67,13 +68,24 @@ function chooseVehicle(vehicle,inspection){
 }
 function trend(vehicle){
   const checks=sessionList(vehicle).slice(0,5).reverse();
-  if(!checks.length)return '';
-  return '<figure class="trend"><figcaption>Индекс аномалии · последние проверки</figcaption><div class="bars">'+checks.map(c=>{
-    const numeric=typeof c.anomaly_score==='number' && Number.isFinite(c.anomaly_score);
-    const pct=numeric?Math.round(Math.max(0,Math.min(1,c.anomaly_score))*100):0;
-    return '<div class="bar-col"><b>'+esc(numeric?fmt(c.anomaly_score):'—')+'</b><div class="track"><i class="'+(c.status==='anomaly'?'warn':numeric?'':'missing')+'" style="height:'+pct+'%"></i></div><span>'+esc(shortDate(c.checked_at))+'</span></div>';
-  }).join('')+'</div><p class="hint">Шкала 0–1. Пропуск означает сбой записи.</p></figure>';
+  if(!checks.length)return '<p class="small">В истории ещё нет проверок.</p>';
+  const columns=checks.length;
+  const points=checks.map((row,i)=>{
+    const score=row.anomaly_score;
+    return {row,score,x:320*(i+.5)/columns,y:typeof score==='number'?78-Math.max(0,Math.min(1,score))*62:null};
+  });
+  let previous=null;
+  const marks=points.map(({row,score,x,y})=>{
+    if(y===null){previous=null;return '<path class="missing-tick" d="M'+(x-4)+' 77h8"/>';}
+    const line=previous?'<path class="trend-line" d="M'+previous.x+' '+previous.y+' L'+x+' '+y+'"/>':'';
+    previous={x,y};
+    return line+'<path class="trend-stem" d="M'+x+' '+y+' V78"/><circle class="plot-dot '+(row.status==='anomaly'?'anomaly':'')+'" cx="'+x+'" cy="'+y+'" r="4"/>';
+  }).join('');
+  const labels=points.map(({row,score,y})=>'<div class="bar-col"><b>'+esc(y===null?'—':fmt(score))+'</b><span>'+esc(shortDate(row.checked_at))+'</span></div>').join('');
+  return '<figure class="trend"><figcaption>Индекс аномалии · шкала 0–1</figcaption><svg class="plot" viewBox="0 0 320 84" preserveAspectRatio="none" aria-hidden="true"><path class="grid-line" d="M0 16h320 M0 47h320 M0 78h320"/>'+marks+'</svg>'+
+    '<div class="bars" style="--columns:'+columns+'">'+labels+'</div>'+(points.some(point=>point.y===null)?'<p class="chart-note"><i></i>Пропуск — запись отклонена</p>':'')+'</figure>';
 }
+
 function reportHistory(vehicle){
   return sessionList(vehicle).map(c=>{
     const label=esc(shortDate(c.checked_at))+' · <span>'+esc(c.session_id)+'</span>';
@@ -124,6 +136,7 @@ async function openHistoryTicket(button){
   }
 }
 const viewTitle = (title, kicker='') => '<div class="pageheading"><div>'+(kicker?'<p class="kicker">'+esc(kicker)+'</p>':'')+'<h1>'+esc(title)+'</h1></div></div>';
+const icon = name => '<svg class="ico" aria-hidden="true" focusable="false"><use href="#i-'+name+'"></use></svg>';
 const btn = (id, text, type='primary') => '<button type="button" class="btn '+type+'" id="'+id+'">'+text+'</button>';
 const badge = (status,text) => '<span class="tag '+(tagText[status] ? status : 'unknown')+'"><span class="dot"></span>'+esc(text || tagText[status] || 'Требует оценки')+'</span>';
 function viewSources(){
@@ -192,7 +205,7 @@ function go(section) {
   if(needsDiagnosis)$('#run-diagnosis')?.focus({preventScroll:true});
 }
 function sourceRow(s,i) {
-  return '<button class="source-row" data-source="'+i+'"><span class="fileicon" aria-hidden="true">▤</span><span class="sourceinfo"><strong>'+esc(s.title || s.source || 'Руководство')+'</strong><small>'+'['+(i+1)+'] '+esc(s.source)+' · '+esc(pageName(s))+'</small></span><span class="arr" aria-hidden="true">↗</span></button>';
+  return '<button class="source-row" data-source="'+i+'"><span class="fileicon" aria-hidden="true">'+icon('file')+'</span><span class="sourceinfo"><strong>'+esc(s.title || s.source || 'Руководство')+'</strong><small>'+'['+(i+1)+'] '+esc(s.source)+' · '+esc(pageName(s))+'</small></span><span class="arr" aria-hidden="true">'+icon('angle')+'</span></button>';
 }
 function canRegister(){
   return !(statusOf()==='anomaly' && vehicleById(assetId()) && !list(analysis().sources).some(s=>Number(s.pdf_page)>0));
@@ -202,7 +215,7 @@ function ticketTeaser() {
   if(!allowsTicket())return '<section class="card"><h2>Заявка ТОиР</h2><p class="small spaced">'+(statusOf()==='normal'?'Проверка в норме. Продолжайте эксплуатацию.':'Повторите запись. Данных для дефектовки нет.')+'</p></section>';
   const ticket=current().ticket;
   const existing=ticket?.status==='confirmed'||ticket?.status==='draft';
-  return '<section class="card ticket-card"><h2>Заявка ТОиР</h2><p>'+(existing?(ticket.status==='confirmed'?'Заявка на дефектовку подтверждена. Доступен экспорт JSON.':'Черновик готов. Проверьте данные перед подтверждением.'):'Передайте результат разбора на дефектовку. Механик проверяет и подтверждает черновик.')+'</p>'+btn(existing?'open-ticket':'prepare-ticket',existing?'Открыть заявку →':'Подготовить заявку →')+'</section>';
+  return '<section class="card ticket-card"><h2>Заявка ТОиР</h2><p>'+(existing?(ticket.status==='confirmed'?'Заявка на дефектовку подтверждена. Доступен экспорт JSON.':'Черновик готов. Проверьте данные перед подтверждением.'):'Передайте результат разбора на дефектовку. Механик проверяет и подтверждает черновик.')+'</p>'+btn(existing?'open-ticket':'prepare-ticket',existing?'Открыть заявку':'Подготовить заявку')+'</section>';
 }
 function mlReadings(ml) {
   const quality={good:'Хорошее',warning:'С замечаниями',bad:'Плохое'};
@@ -214,22 +227,55 @@ function mlReadings(ml) {
   return readings.length ? '<dl class="signal-readings">'+readings.map(([name,value])=>
     '<div><dt>'+esc(name)+'</dt><dd>'+esc(value)+'</dd></div>').join('')+'</dl>' : '';
 }
-function overview(){
-  if(selectionDirty)return viewTitle('Диагностика двигателя')+selectors()+'<section class="card"><h2>Выбрана проверка '+esc(selectedInspection)+'</h2><p class="small spaced">Нажмите «Получить результат диагностики», чтобы получить вердикт для '+esc(selectedVehicle)+'.</p></section>';
-  const a=analysis(), sources=list(a.sources), rows=list(a.findings);
-  const report=current().report || {};
-  const vehicle=assetId() || (typeof report.vehicle==='string' ? report.vehicle : '');
-  const reportId=recordML().session_id || (typeof report.report_id==='string' ? report.report_id : '');
-  const identifier=[vehicle, reportId].filter(Boolean).map(esc).join(' · ');
-  const signal = statuses[statusOf()] && mlReadings(recordML());
-  const findings = signal || (rows.length ? '<div class="measurements"><table><thead><tr><th>Параметр</th><th>Значение</th><th>Ориентир</th><th>Оценка</th></tr></thead><tbody>'+rows.map(f=>'<tr><td>'+esc(f.label)+'</td><td class="measure">'+esc([fmt(f.value),f.unit].filter(Boolean).join(' '))+'</td><td>'+esc(fmt(f.reference)||'—')+'</td><td>'+badge(f.status)+'</td></tr>').join('')+'</tbody></table></div>' : '<p class="small">В отчёте нет распознанных показаний. Откройте исходный JSON для проверки.</p>');
-  return viewTitle('Диагностика двигателя')+selectors()+
-    '<section class="hero"><canvas id="engine-art" class="hero-art" aria-hidden="true"></canvas><div class="hero-content"><p class="kicker">Двигатель'+(identifier?' · '+identifier:'')+'</p><h2>'+esc(a.model||'Модель не указана')+'</h2><div class="hero-meta">'+badge(statusOf()==='check_failed'?'unknown':a.severity,statuses[statusOf()])+(assetId()&&vehicleById(assetId())?'<span class="tag demo">Проверка из парка</span>':session.demo?'<span class="tag demo">Учебный отчёт</span>':'<span class="tag demo">Отчёт пользователя</span>')+'</div><p class="hero-verdict">'+esc(a.summary||'Заключение отсутствует.')+'</p><div class="hero-actions">'+btn('open-chat','Спросить механика&nbsp; ↗','lime')+'<button id="show-json" class="hero-link">Исходный JSON</button><button id="show-history" class="hero-link">История машины</button></div></div></section>'+
-    '<div class="layout"><div class="stack"><section class="card"><div class="cardhead"><h2>Показания ML</h2></div>'+findings+'</section>'+(vehicleById(assetId())?'<section class="card">'+trend(vehicleById(assetId()))+'</section>':'')+'<section class="card"><h2>Разбор отклонений</h2>'+bullets('Возможные причины',a.causes)+bullets('Риски',a.risks)+bullets('Следующие действия',a.actions)+bullets('Ограничения',a.limitations)+'</section></div><div class="stack"><section class="card"><div class="cardhead"><h2>Страницы руководств</h2><span class="count">'+sources.length+'</span></div>'+(sources.length?sources.slice(0,3).map(sourceRow).join(''):'<p class="small">Подходящие страницы не найдены.</p>')+(sources.length>3?btn('all-sources','Все страницы →','text'):'')+'</section><section class="card"><h2>Инструкция механику</h2><p class="small spaced">Проверки по руководству с привязкой к страницам и оригиналом на русском.</p><div class="spaced">'+btn('open-instruction','Открыть инструкцию →','neutral')+'</div></section>'+ticketTeaser()+'</div></div>';
+function diagnosticDecision(){
+  const ml=recordML(), a=analysis(), status=statusOf(), failed=status==='check_failed', normal=status==='normal';
+  const title=failed?'Запишите двигатель повторно':normal?'Отклонений не обнаружено':ml.anomaly_title||a.diagnosis||'Результат проверки';
+  const label=failed?'Сбой проверки':normal?'Норма':status==='anomaly'?'Отклонение':tagText[a.severity]||'Отчёт';
+  const tone=failed?'invalid':normal?'ok':status==='anomaly'?'caution':'neutral';
+  const description=failed?(ml.description||'Сервис не смог оценить состояние двигателя по этой записи.'):
+    normal?(ml.description||a.summary):ml.description||a.summary;
+  const action=list(a.actions)[0]||'Проверьте исходные данные отчёта.';
+  return {title,label,tone,description,action,status};
 }
+
+function overview(){
+  const page= viewTitle('Диагностика двигателя');
+  if(selectionDirty)return page+selectors()+'<section class="empty-state">'+icon('pulse')+'<h2>Выбрана проверка '+esc(selectedInspection)+'</h2><p>Получите результат диагностики для '+esc(selectedVehicle)+'.</p></section>';
+  const decision=diagnosticDecision(), a=analysis(), ml=recordML(), refs=list(a.sources);
+  const report=current().report||{}, vehicle=assetId()||(typeof report.vehicle==='string'?report.vehicle:'');
+  const fleet=vehicleById(vehicle), checkId=ml.session_id||report.report_id;
+  const inspection=sessionList(fleet).find(row=>row.session_id===checkId);
+  const metadata=[vehicle,a.model,checkId,inspection&&shortDate(inspection.checked_at)].filter(Boolean).map(esc);
+  const hasSteps=refs.length>0&&decision.status!=='normal'&&decision.status!=='check_failed';
+  const next=hasSteps?btn('open-instruction',icon('list')+'Открыть инструкцию','primary'):
+    fleet?btn('show-history',icon('history')+'Выбрать другую проверку','neutral'):'';
+  const actionHeading=decision.status==='normal'?'Рекомендация':decision.status==='check_failed'?'Как повторить проверку':'Следующий шаг';
+  const explanation=[['Возможные причины',a.causes],['Риски',a.risks],['Ограничения',a.limitations]]
+    .filter(([,items])=>list(items).length).map(([name,items])=>bullets(name,items)).join('');
+  const evidence=refs.length?'<section class="card evidence"><div class="cardhead"><h2>'+icon('book')+'Основания в руководстве</h2><span class="count">'+refs.length+'</span></div>'+
+    refs.slice(0,3).map(sourceRow).join('')+(refs.length>3?btn('all-sources','Все страницы','text'):'')+'</section>':'';
+  const signals=mlReadings(ml);
+  const rows=list(a.findings);
+  const readings=signals || (rows.length?'<div class="measurements"><table><thead><tr><th>Параметр</th><th>Значение</th><th>Ориентир</th><th>Оценка</th></tr></thead><tbody>'+rows.map(row=>'<tr><td>'+esc(row.label)+'</td><td>'+esc([fmt(row.value),row.unit].filter(Boolean).join(' '))+'</td><td>'+esc(fmt(row.reference)||'—')+'</td><td>'+badge(row.status)+'</td></tr>').join('')+'</tbody></table></div>':'');
+  const monitor='<aside class="monitor"><div class="monitor-head">'+icon('chart')+'<h2>Динамика проверок</h2></div>'+
+    (fleet?trend(fleet):'<p class="monitor-empty">История проверок для этого отчёта отсутствует.</p>')+
+    (readings?'<section class="monitor-readings" aria-label="Показания проверки">'+readings+'</section>':'')+
+    (hasSteps&&fleet?'<button id="show-history" class="monitor-link">'+icon('history')+'История машины'+icon('angle')+'</button>':'')+'</aside>';
+  return page+selectors()+'<div class="case-sheet"><section class="hero '+decision.tone+'">'+
+    '<div class="case-top"><span class="decision-chip">'+icon(decision.tone==='ok'?'check':decision.tone==='caution'?'alert':'pulse')+esc(decision.label)+'</span>'+
+    (ml.anomaly_type?'<span class="fault-code">'+esc(ml.anomaly_type)+'</span>':'')+'</div>'+
+    '<h2>'+esc(decision.title)+'</h2><p class="hero-verdict">'+esc(decision.description||'Описание отсутствует.')+'</p>'+
+    '<div class="case-meta">'+icon('truck')+metadata.map(item=>'<span>'+item+'</span>').join('')+'</div>'+
+    '<div class="next-step"><div class="next-caption">'+icon('list')+'<h3>'+actionHeading+'</h3></div><p>'+annotated(decision.action)+'</p>'+
+    '<div class="hero-actions">'+next+btn('open-chat',icon('chat')+'Задать вопрос','text')+'</div></div></section>'+monitor+'</div>'+
+    '<div class="details-grid">'+evidence+'<section class="card audit-panel"><div class="cardhead"><h2>'+icon('file')+'Детали отчёта</h2></div>'+
+    (explanation?'<details class="analysis-notes"><summary>Причины, риски и ограничения</summary>'+explanation+'</details>':'')+
+    '<button id="show-json" class="source-row json-row">'+icon('code')+'<span>Исходные данные ML</span>'+icon('angle')+'</button></section></div>';
+}
+
 function sourceView(){
   const sources=list(analysis().sources);
-  return viewTitle('Руководства',analysis().model)+'<div class="docgrid">'+(sources.length?sources.map((s,i)=>'<article class="card"><span class="pagechip">'+esc(pageName(s))+'</span><h2>'+esc(s.title || s.source)+'</h2><p class="small">'+esc(s.source)+' · '+esc(s.model || analysis().model)+'</p><p>'+esc((s.text||'').slice(0,175))+((s.text||'').length>175?'…':'')+'</p><button data-source="'+i+'" class="btn neutral">Открыть страницу ↗</button></article>').join(''):'<article class="card"><h2>Страницы не найдены</h2><p>Для поиска по своей документации загрузите отчёт вместе со страницами руководства.</p>'+btn('add-report','Загрузить отчёт','neutral')+'</article>')+'</div>';
+  return viewTitle('Руководства',analysis().model)+'<div class="docgrid">'+(sources.length?sources.map((s,i)=>'<article class="card"><span class="pagechip">'+esc(pageName(s))+'</span><h2>'+esc(s.title || s.source)+'</h2><p class="small">'+esc(s.source)+' · '+esc(s.model || analysis().model)+'</p><p>'+esc((s.text||'').slice(0,175))+((s.text||'').length>175?'…':'')+'</p><button data-source="'+i+'" class="btn neutral">Открыть страницу</button></article>').join(''):'<article class="card"><h2>Страницы не найдены</h2><p>Для поиска по своей документации загрузите отчёт вместе со страницами руководства.</p>'+btn('add-report','Загрузить отчёт','neutral')+'</article>')+'</div>';
 }
 function showDetail(title,html){
   $('#detail-title').textContent=title;
@@ -245,7 +291,7 @@ function showSource(s){
   const url=s.url || s.source_url;
   let link='';
   if(allowedDocumentURL(url)){
-    link='<a target="_blank" rel="noopener noreferrer" class="btn neutral" href="'+esc(url)+'">Открыть оригинал ↗</a>';
+    link='<a target="_blank" rel="noopener noreferrer" class="btn neutral" href="'+esc(url)+'">Открыть оригинал</a>';
   }
   showDetail(s.title||'Страница руководства','<p class="intro">'+esc(s.source)+' · '+esc(pageName(s))+'</p><div class="docquote">'+esc(s.text||'Текст страницы недоступен.')+'</div><p class="small">'+esc(s.model||analysis().model)+'</p>'+link);
 }
@@ -282,14 +328,14 @@ function displayMessage(m,i){
   const status=translation.status||'original';
   const label=lang==='ru'?'':(status==='translated'?'Перевод':status==='partial'?'Частичный перевод':'Доступен русский оригинал');
   const originalLine=original && original!==m.text ? '<details><summary>Русский оригинал</summary><p lang="ru">'+esc(original)+'</p></details>':'';
-  const sources=list(m.sources).map((s,j)=>'<button class="btn text" data-chat-source="'+i+','+j+'">['+(j+1)+'] '+esc(s.source)+' · '+esc(pageName(s))+' ↗</button>').join('');
+  const sources=list(m.sources).map((s,j)=>'<button class="btn text" data-chat-source="'+i+','+j+'">['+(j+1)+'] '+esc(s.source)+' · '+esc(pageName(s))+' '+icon('open')+'</button>').join('');
   let nextAction='';
   if(m.ticket?.id && m.ticket.id===current().ticket?.id){
-    nextAction='<button class="btn neutral" data-chat-ticket>Открыть заявку →</button>';
+    nextAction='<button class="btn neutral" data-chat-ticket>Открыть заявку</button>';
   }else if(m.tool==='diagnose' && m.case_id && m.case_id!==current().id){
-    nextAction='<button class="btn neutral" data-chat-case="'+esc(m.case_id)+'">Открыть результат диагностики →</button>';
+    nextAction='<button class="btn neutral" data-chat-case="'+esc(m.case_id)+'">Открыть результат диагностики</button>';
   }
-  const read=canSpeak()?'<button class="voice-btn" data-speak="'+i+'">▷ '+(status==='partial'?'Озвучить оригинал':'Озвучить ответ')+'</button>':'';
+  const read=canSpeak()?'<button class="voice-btn" data-speak="'+i+'">'+icon('volume')+' '+(status==='partial'?'Озвучить оригинал':'Озвучить ответ')+'</button>':'';
   return '<div class="message assistant"><b>Цифровой механик</b>'+(label?'<span class="mode-label">'+label+'</span>':'')+'<p lang="'+esc(status==='original'?'ru':lang)+'">'+esc(m.text)+'</p>'+originalLine+'<div class="answer-refs">'+sources+'</div>'+nextAction+read+'</div>';
 }
 function chatView(){
@@ -305,15 +351,24 @@ function chatView(){
   const pending=session.pending===current();
   const chatlog=history.length?history.map(displayMessage).join(''):'<p class="small">Задайте вопрос по результатам проверки или руководству для этого двигателя.</p>';
   const quick=qs.map(q=>'<button data-prompt="'+esc(q)+'" '+(pending?'disabled':'')+'>'+esc(q)+'</button>').join('');
-  const voice=recognitionClass()?btn('dictate','● Диктовать','neutral'):'<span class="small voice-hint">Голосовой ввод недоступен в этом браузере или соединении.</span>';
-  return viewTitle('Диалог с механиком',analysis().model)+'<section class="card verdict"><div class="cardhead"><h2>Вердикт диагностики</h2>'+badge(statusOf()==='check_failed'?'unknown':analysis().severity,statuses[statusOf()])+'</div><p>'+esc(analysis().summary)+'</p>'+bullets('Риски',list(analysis().risks).slice(0,1))+bullets(statusOf()==='check_failed'?'Повторная запись':'Рекомендация',list(analysis().actions).slice(0,1))+ (assetId()?'<p class="small">'+esc(assetId())+' · '+esc(recordML().session_id)+'</p>':'')+'</section><section class="card"><div class="cardhead chathead"><h2>Обсуждение отчёта</h2>'+languageSelect('chat-language','Язык ответа')+'</div><div class="chatlog" aria-live="polite">'+chatlog+'</div><div class="quick">'+quick+'</div><form id="chat-form"><label><span class="vh">Вопрос по отчёту</span><textarea id="question" required maxlength="2000" rows="2" '+(pending?'disabled':'')+' placeholder="Что проверить механику?"></textarea></label><div class="chat-actions">'+voice+'<button class="btn primary" type="submit" '+(pending?'disabled':'')+'>'+(pending?'Ищем ответ…':'Отправить ↑')+'</button></div><p id="voice-state" class="small" role="status"></p></form></section>';
+  const voice=recognitionClass()?btn('dictate',icon('mic')+'Диктовать','neutral'):'<span class="small voice-hint">Голосовой ввод недоступен в этом браузере или соединении.</span>';
+  const d=diagnosticDecision(), a=analysis();
+  const caseLabel=[assetId(),recordML().session_id].filter(Boolean).map(esc).join(' · ');
+  const next=d.status==='anomaly'&&list(a.sources).length?btn('open-instruction',icon('list')+'Открыть инструкцию','neutral'):
+    (d.status==='normal'||d.status==='check_failed')&&vehicleById(assetId())?btn('show-history',icon('history')+'Выбрать другую проверку','neutral'):'';
+  const context='<section class="card verdict '+d.tone+'"><span class="decision-chip">'+icon(d.tone==='caution'?'alert':d.tone==='ok'?'check':'pulse')+esc(d.label)+'</span>'+
+    '<h2>'+esc(d.title)+'</h2><p>'+esc(d.description||a.summary)+'</p><p class="small case-label">'+caseLabel+'</p>'+
+    '<div class="chat-guidance"><h3>'+(d.status==='check_failed'?'Повторная запись':'Рекомендация')+'</h3><p>'+annotated(d.action)+'</p>'+
+    (a.risks?.length?'<details><summary>Риски</summary><p>'+annotated(a.risks[0])+'</p></details>':'')+'</div>'+
+    (next?'<div class="spaced">'+next+'</div>':'')+'</section>';
+  return viewTitle('Диалог с механиком',a.model)+'<div class="chat-grid">'+context+'<section class="card chat-panel"><div class="cardhead chathead"><h2>Обсуждение отчёта</h2>'+languageSelect('chat-language','Язык ответа')+'</div><div class="chatlog" aria-live="polite">'+chatlog+'</div><div class="quick">'+quick+'</div><form id="chat-form"><label><span class="vh">Вопрос по отчёту</span><textarea id="question" required maxlength="2000" rows="2" '+(pending?'disabled':'')+' placeholder="Что проверить механику?"></textarea></label><div class="chat-actions">'+voice+'<button class="btn primary" type="submit" '+(pending?'disabled':'')+'>'+(pending?'Ищем ответ…':'Отправить')+'</button></div><p id="voice-state" class="small" role="status"></p></form></section></div>';
 }
 function stopVoice(){
   if(activeRecognition){const rec=activeRecognition;activeRecognition=null;try{rec.abort();}catch{}}
   if(speakingButton){window.speechSynthesis?.cancel();resetSpeaker();}
 }
 function resetSpeaker(){
-  if(speakingButton){speakingButton.textContent=speakingButton.dataset.originalLabel;speakingButton=null;}
+  if(speakingButton){speakingButton.innerHTML=icon('volume')+' '+esc(speakingButton.dataset.originalLabel);speakingButton=null;}
 }
 function dictate(){
   const input=$('#question'), button=$('#dictate'), info=$('#voice-state');
@@ -336,10 +391,10 @@ function dictate(){
   };
   rec.onend=()=>{
     if(activeRecognition===rec)activeRecognition=null;
-    if(button.isConnected){button.textContent='● Диктовать';button.setAttribute('aria-pressed','false');if(info.textContent==='Идёт запись вопроса…')info.textContent='Запись завершена.';}
+    if(button.isConnected){button.innerHTML=icon('mic')+'Диктовать';button.setAttribute('aria-pressed','false');if(info.textContent==='Идёт запись вопроса…')info.textContent='Запись завершена.';}
   };
   try{
-    activeRecognition=rec;rec.start();button.textContent='■ Остановить';button.setAttribute('aria-pressed','true');info.textContent='Идёт запись вопроса…';
+    activeRecognition=rec;rec.start();button.textContent='Остановить запись';button.setAttribute('aria-pressed','true');info.textContent='Идёт запись вопроса…';
   }catch{
     activeRecognition=null;info.textContent='Запуск микрофона недоступен. Введите вопрос с клавиатуры.';
   }
@@ -354,7 +409,7 @@ function speak(button,text,lang){
   const voices=synth.getVoices(), voice=voices.find(v=>v.lang.toLowerCase().split(/[-_]/)[0]===locale.slice(0,2));
   if(!voice && voices.length){notice('Для выбранного языка в браузере не установлен голос.');return;}
   utterance.lang=locale;if(voice)utterance.voice=voice;
-  button.dataset.originalLabel=button.textContent;button.textContent='■ Остановить чтение';speakingButton=button;
+  button.dataset.originalLabel=button.textContent;button.textContent='Остановить чтение';speakingButton=button;
   utterance.onend=()=>{if(button===speakingButton)resetSpeaker();};
   utterance.onerror=e=>{if(button===speakingButton){resetSpeaker();if(e.error!=='canceled' && e.error!=='interrupted')notice('Браузер не смог озвучить текст на выбранном языке.');}};
   try{synth.speak(utterance);}catch{resetSpeaker();notice('Озвучивание недоступно в этом браузере.');}
@@ -366,12 +421,12 @@ function renderDelivery(ticket,delivery){
   }
   const pending=delivery?.status==='pending';
   if(delivery?.status==='rejected')return '<div class="delivery"><h3>Система отклонила заявку</h3><p>'+esc(delivery.message||'Уточните поля заявки.')+'</p>'+btn('deliver-ticket','Повторить передачу','neutral')+'</div>';
-  return '<div class="delivery"><h3>Передача в ТОиР</h3><p class="small">'+(pending?esc(delivery.message||'Ожидаем квитанцию от ТОиР.'):'После передачи здесь появятся система-получатель и квитанция.')+'</p>'+btn('deliver-ticket',pending?'Обновить статус':'Передать в ТОиР →','primary')+'</div>';
+  return '<div class="delivery"><h3>Передача в ТОиР</h3><p class="small">'+(pending?esc(delivery.message||'Ожидаем квитанцию от ТОиР.'):'После передачи здесь появятся система-получатель и квитанция.')+'</p>'+btn('deliver-ticket',pending?'Обновить статус':'Передать в ТОиР','primary')+'</div>';
 }
 function ticketView(){
   if(!allowsTicket() || !canRegister())return viewTitle('Заявка ТОиР',analysis().model)+ticketTeaser();
   const t=current().ticket;
-  if(!t) return viewTitle('Заявка ТОиР',analysis().model)+'<section class="card ticketbody"><h2>Заявка на дефектовку</h2><p>Соберите черновик из текущего отчёта, проверьте основание и действия.</p>'+btn('prepare-ticket','Подготовить заявку →')+'</section>';
+  if(!t) return viewTitle('Заявка ТОиР',analysis().model)+'<section class="card ticketbody"><h2>Заявка на дефектовку</h2><p>Соберите черновик из текущего отчёта, проверьте основание и действия.</p>'+btn('prepare-ticket','Подготовить заявку')+'</section>';
   const b=t.body||{};
   const fields=[['Двигатель',b.model||analysis().model],['Машина',b.asset_id],['Отчёт ML',b.source_report_id||t.toir_payload?.session_id]].filter(([,value])=>value && ['string','number'].includes(typeof value));
   const metadata='<dl class="ticket-fields">'+fields.map(([name,value])=>'<div><dt>'+esc(name)+'</dt><dd>'+esc(value)+'</dd></div>').join('')+'</dl>';
@@ -382,7 +437,7 @@ function ticketView(){
     source && typeof source==='object'?sourceRow(source,i):'<p class="small">'+esc(source)+'</p>').join('')+'</div>':'';
   const delivery=current().delivery||t.delivery;
   const exportLabel=delivery?.status==='delivered'?'Скачать заявку с квитанцией (JSON)':'Скачать заявку (JSON)';
-  const action=t.status==='confirmed'?'<a class="btn primary" download href="/api/cases/'+encodeURIComponent(current().id)+'/ticket.json">'+exportLabel+' ↓</a>':btn('confirm-ticket',t.toir_payload?'Подтвердить и передать →':'Подтвердить заявку ✓');
+  const action=t.status==='confirmed'?'<a class="btn primary" download href="/api/cases/'+encodeURIComponent(current().id)+'/ticket.json">'+exportLabel+'</a>':btn('confirm-ticket',t.toir_payload?'Подтвердить и передать':'Подтвердить заявку');
   return viewTitle('Заявка ТОиР',analysis().model)+'<section class="card"><div class="cardhead"><h2>Дефектовка двигателя</h2>'+badge(t.status)+'</div><p class="small">'+esc(t.id)+'</p>'+metadata+'<div class="block"><h3>Основание</h3><p>'+esc(b.reason)+'</p></div>'+bullets('Риски',b.risks)+bullets('Назначенные проверки',b.actions)+references+payloadPreview+'<div class="spaced">'+action+'</div>'+renderDelivery(t,delivery)+'</section>';
 }
 function render(){
@@ -396,19 +451,23 @@ function render(){
     return;
   }
   view.innerHTML=({overview,sources:sourceView,chat:chatView,ticket:ticketView})[session.section]();
-  const canvas=$('#engine-art');
-  if(canvas) requestAnimationFrame(()=>drawEngine(canvas));
 }
 async function prepareTicket(button) {
-  const record=current();
+  const record=current(), dialog=button.closest('dialog');
+  const feedback=dialog?.querySelector('#instruction-ticket-error');
+  if(feedback)feedback.textContent='';
   button.disabled=true;
   try{
     const result=await api('/api/cases/'+encodeURIComponent(record.id)+'/draft',{});
     if(current()!==record)return;
     record.ticket=result.ticket;
+    if(dialog && (!dialog.open || !button.isConnected))return;
+    if(dialog)dialog.close();
     go('ticket');
-  }catch(error){notice(error.message);}
-  finally{button.disabled=false;}
+  }catch(error){
+    if(feedback && dialog.open && button.isConnected)feedback.textContent=error.message;
+    else if(current()===record && !dialog)notice(error.message);
+  }finally{button.disabled=false;}
 }
 async function confirmTicket(button) {
   const record=current();
@@ -463,7 +522,7 @@ async function ask(q){
 }
 function openImport(){
   $('#import-form').reset(); $('#import-error').textContent='';
-  session.samplePreset=false;
+
   $('#import-dialog').showModal();
 }
 async function readJSONFile(file){
@@ -472,19 +531,8 @@ async function readJSONFile(file){
   return file.text();
 }
 $('#report-file').onchange=async event=>{
-  try{$('#report-json').value=await readJSONFile(event.target.files[0])||'';session.samplePreset=false;$('#import-error').textContent='';}
+  try{$('#report-json').value=await readJSONFile(event.target.files[0])||'';$('#import-error').textContent='';}
   catch(error){$('#import-error').textContent=error.message;}
-};
-$('#report-json').oninput=()=>{session.samplePreset=false;};
-$('#load-demo').onclick=async event=>{
-  const button=event.currentTarget;
-  button.disabled=true;
-  try{
-    const {report}=await api('/api/demo');
-    $('#report-json').value=JSON.stringify(report,null,2);
-    $('#report-file').value=''; session.samplePreset=true;$('#import-error').textContent='';
-  }catch(error){$('#import-error').textContent=error.message;}
-  finally{button.disabled=false;}
 };
 $('#import-form').onsubmit=async event=>{
   event.preventDefault();
@@ -500,7 +548,7 @@ $('#import-form').onsubmit=async event=>{
       if(!Array.isArray(pages))throw new Error('Ожидается массив страниц руководства.');
     }
     const result=await api('/api/cases',{report,...(pages?{pages}:{})});
-    acceptCase(result,session.samplePreset);
+    acceptCase(result,false);
     $('#import-dialog').close();
     notice('');
   }catch(error){$('#import-error').textContent=error.message;}
@@ -536,6 +584,8 @@ document.addEventListener('click',event=>{
     case 'dictate':dictate();break;
     case 'deliver-ticket':deliverTicket(el);break;
     case 'open-instruction':openInstruction();break;
+    case 'instruction-prepare-ticket':prepareTicket(el);break;
+    case 'instruction-open-ticket':el.closest('dialog').close();go('ticket');break;
     case 'run-diagnosis':diagnoseVehicle(el);break;
     case 'show-history':if(vehicleById(assetId()))fleetHistory(vehicleById(assetId()));else showHistory(el);break;
     case 'open-chat':go('chat');$('#question')?.focus({preventScroll:true});break;
@@ -586,7 +636,12 @@ async function deliverTicket(button){
   }catch(e){notice(e.message);}finally{button.disabled=false;}
 }
 function openInstruction(){
-  showDetail('Инструкция механику',languageSelect('instruction-language','Язык инструкции')+'<div id="instruction-body" aria-live="polite"></div>');
+  const eligible=statusOf()==='anomaly' && allowsTicket() && canRegister();
+  const ticket=current().ticket;
+  const footer=eligible?'<div class="instruction-footer"><p id="instruction-ticket-error" role="alert"></p>'+
+    (ticket?btn('instruction-open-ticket',icon('ticket')+'Открыть заявку','primary'):
+      btn('instruction-prepare-ticket',icon('ticket')+'Подготовить черновик заявки','primary'))+'</div>':'';
+  showDetail('Инструкция механику',languageSelect('instruction-language','Язык инструкции')+'<div id="instruction-body" aria-live="polite"></div>'+footer);
   loadInstruction();
 }
 async function loadInstruction(){
@@ -601,7 +656,7 @@ async function loadInstruction(){
         if(typeof source!=='object')return '<small>'+esc(source)+'</small>';
         const url=source.url || source.source_url;
         const title=esc(source.source)+' · '+esc(pageName(source));
-        return allowedDocumentURL(url)?'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+title+' ↗</a>':'<span>'+title+'</span>';
+        return allowedDocumentURL(url)?'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+title+' '+icon('open')+'</a>':'<span>'+title+'</span>';
       }).join('');
       const lang=step.translated?language:'ru';
       const original=step.translated && step.original && step.original!==step.text?'<div class="original"><small>Русский оригинал</small><p lang="ru">'+esc(step.original)+'</p></div>':'';
@@ -642,7 +697,7 @@ async function start(){
     }
     if(!initial)throw new Error('В парке нет доступных проверок.');
     const result=await api('/api/diagnose',{vehicle_id:initial.v.vehicle_id,session_id:initial.check.session_id});
-    acceptCase(result,false,linked?'chat':'overview');
+    acceptCase(result,false);
     if(linked){
       params.delete('vehicle');
       params.delete('check');
@@ -657,69 +712,4 @@ function startError(message,action){
   view.innerHTML=viewTitle('Диагностика двигателя')+'<section class="card"><h2>Не удалось открыть отчёт</h2><p class="intro">'+esc(message)+'</p>'+action+'</section>';
 }
 
-// Isometric schematic, drawn from the same projection for every viewport.
-function drawEngine(canvas){
-  if(!canvas.isConnected)return;
-  const box=canvas.getBoundingClientRect(), ctx=canvas.getContext('2d');
-  if(!ctx||!box.width||!box.height)return;
-  const dpr=Math.min(devicePixelRatio||1,2);
-  canvas.width=Math.round(box.width*dpr);
-  canvas.height=Math.round(box.height*dpr);
-  ctx.setTransform(dpr,0,0,dpr,0,0);
-  const scale=Math.min(box.width/390,box.height/182);
-  const ox=box.width*.52,oy=box.height*.82;
-  const project=([x,y,z])=>[ox+(x*.91-y*.68)*scale,oy+(x*.25+y*.37-z*.94)*scale];
-  const pale='#b5cf9a', edge='#839f80', dark='#2c483b', light='#47654e';
-  ctx.lineJoin='round';ctx.lineCap='round';
-  function path(points,color,width=1,fill=null,closed=false){
-    ctx.beginPath();points.map(project).forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
-    if(closed)ctx.closePath();
-    if(fill){ctx.fillStyle=fill;ctx.fill();}
-    ctx.strokeStyle=color;ctx.lineWidth=width*scale;ctx.stroke();
-  }
-  function cube(x,y,z,w,d,h){
-    path([[x,y+d,z],[x+w,y+d,z],[x+w,y+d,z+h],[x,y+d,z+h]],edge,.9,dark,true);
-    path([[x+w,y,z],[x+w,y+d,z],[x+w,y+d,z+h],[x+w,y,z+h]],edge,.9,'#263f34',true);
-    path([[x,y,z+h],[x+w,y,z+h],[x+w,y+d,z+h],[x,y+d,z+h]],pale,.85,light,true);
-  }
-  function ring(x,y,z,r,plane='top',color=pale,width=1,fill=null){
-    const points=Array.from({length:49},(_,i)=>{
-      const t=i*Math.PI/24;
-      return plane==='end'?[x,y+r*Math.cos(t),z+r*Math.sin(t)]:[x+r*Math.cos(t),y+r*Math.sin(t),z];
-    });
-    path(points,color,width,fill,true);
-  }
-  // Ground-plane grid and draft registration marks.
-  for(let i=-280;i<=280;i+=20){
-    path([[i,-200,-3],[i,200,-3]],'#48614e',.42);
-    path([[-280,i,-3],[280,i,-3]],'#48614e',.42);
-  }
-  cube(-98,-31,8,182,56,13);
-  cube(-77,-26,18,150,46,19);
-  cube(-100,-33,36,186,65,44);
-  for(let i=-91;i<84;i+=17)path([[i,32,40],[i,32,72],[i+5,32,77]],edge,.95);
-  cube(-106,-35,81,198,70,6);
-  cube(-100,-31,88,187,62,12);
-  for(let x=-94;x<79;x+=29){
-    cube(x,-26,102,23,49,6);
-    for(const y of [-16,13]){ring(x+11,y,109,5.5,'top',pale,.85,'#314e3c');ring(x+11,y,109,2.4,'top',edge,.7);}
-    path([[x+11,22,105],[x+11,32,97],[x+11,36,85]],pale,1.4);
-  }
-  // Bank of manifold runners and return pipe on the visible side.
-  for(let x=-83;x<80;x+=29) path([[x,30,87],[x,40,85],[x+3,46,77],[x+11,46,67]],pale,2);
-  cube(-82,43,61,164,7,7);
-  for(let z=42;z<78;z+=7) path([[87,-24,z],[87,20,z]],edge,.8);
-  // Belt end, flywheel rim, bearing and fan blades.
-  ring(92,-1,54,25,'end',pale,1.6,'#324d3d');
-  ring(94,-1,54,21.5,'end',edge,.9);
-  for(let i=0;i<9;i++){
-    const t=i*2*Math.PI/9;
-    const fl=(r,a)=>[95,-1+r*Math.cos(a),54+r*Math.sin(a)];
-    path([fl(5,t),fl(18,t-.18),fl(21,t+.04),fl(9,t+.33)],edge,.7,'#587051',true);
-  }
-  ring(96,-1,54,5.7,'end',pale,1,'#2c4938');
-  for(const side of [-88,66])cube(side,28,4,22,17,6);
-}
-let resizeTimer;
-window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{const art=$('#engine-art');if(art)drawEngine(art);},100);});
 start();

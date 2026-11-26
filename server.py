@@ -23,20 +23,18 @@ MAX_BYTES = 1024 * 1024
 JSON = "application/json; charset=utf-8"
 
 
+# Keep links already distributed to the jury usable without adding jury pages to the workplace.
+OLD_LINKS = {path: "/demo/pitch.mp4" for path in ("/demo", "/demo/", "/demo/index.html")}
+OLD_LINKS.update({path: "/economics/unit-economics.xlsx" for path in ("/economics", "/economics/", "/economics/index.html")})
+
 WEB_ASSETS = {"/": "static/index.html", "/index.html": "static/index.html",
                           "/fleet.js": "static/fleet.js", "/app.js": "static/app.js", "/style.css": "static/style.css",
                           "/static/app.js": "static/app.js", "/static/style.css": "static/style.css",
-                          "/economics/": "economics/index.html",
-                          "/economics/model.js": "economics/model.js",
-                          "/economics/view.js": "economics/view.js",
-                          "/economics/economics.css": "economics/economics.css",
-                          "/economics/index.html": "economics/index.html",
                           "/economics/unit-economics.xlsx": "economics/unit-economics.xlsx",
                           "/economics/request-cost.xlsx": "economics/request-cost.xlsx",
-                          "/economics/chat-usage.json": "economics/chat-usage.json",
                           "/submission/solution.pdf": "submission/solution.pdf",
                           "/demo/pitch.ru.vtt": "demo/pitch.ru.vtt",
-                          "/demo/pitch.mp4": "demo/pitch.mp4", "/demo/": "demo/index.html", "/demo/demo.mp4": "demo/demo.mp4"}
+                          "/demo/pitch.mp4": "demo/pitch.mp4", "/demo/demo.mp4": "demo/demo.mp4"}
 
 
 def web_file(path):
@@ -419,9 +417,9 @@ class Handler(BaseHTTPRequestHandler):
                 if status == 200 and path.endswith("/ticket.json"):
                     attachment = obj["id"] + ".json"
             elif self.command == "GET":
-                if path in {"/economics", "/demo"}:
+                if path in OLD_LINKS:
                     self.send_response(308)
-                    self.send_header("Location", path + "/")
+                    self.send_header("Location", OLD_LINKS[path])
                     self.send_header("Content-Length", "0")
                     self.end_headers()
                     return

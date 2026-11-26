@@ -29,9 +29,8 @@ FILES = (
     "fastapi_app.py", "runtime_stack.py", "vendor/neurodvs/mock_ml/app.py",
     "vendor/neurodvs/mock_toir/app.py", "vendor/neurodvs/mock_ml/__init__.py",
     "vendor/neurodvs/mock_toir/__init__.py", "vendor/neurodvs/requirements.txt",
-    "economics/index.html", "economics/economics.css", "economics/model.js",
-    "economics/view.js", "economics/unit-economics.xlsx", "economics/request-cost.xlsx", "economics/chat-usage.json",
-    "demo/index.html", "demo/demo.mp4", "demo/pitch.mp4", "demo/pitch.ru.vtt",
+    "economics/unit-economics.xlsx", "economics/request-cost.xlsx",
+    "demo/demo.mp4", "demo/pitch.mp4", "demo/pitch.ru.vtt",
     "submission/solution.pdf",
 )
 PRIVATE = (

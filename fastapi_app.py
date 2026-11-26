@@ -43,12 +43,15 @@ async def application_api(resource: str, request: Request):
 
 @app.api_route("/{path:path}", methods=["GET", "HEAD"])
 async def static_asset(path: str, request: Request):
-    if path in {"economics", "demo"}:
-        return RedirectResponse("/" + path + "/", status_code=308)
+    if "/" + path in server.OLD_LINKS:
+        return RedirectResponse(server.OLD_LINKS["/" + path], status_code=308)
     target = server.web_file("/" + path)
     if target is None or not target.is_file():
         return JSONResponse({"error": "Файл не найден."}, status_code=404)
-    response = FileResponse(target, headers={"Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff"})
+    headers = {"Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff"}
+    if target.suffix in {".html", ".css", ".js"}:
+        headers["Cache-Control"] = "no-cache"
+    response = FileResponse(target, headers=headers)
     if path in {"", "index.html"} and not re.fullmatch(r"[0-9a-f]{48}", request.cookies.get("mechanic_sid", "")):
         response.set_cookie("mechanic_sid", secrets.token_hex(24), httponly=True,
                             secure=os.getenv("COOKIE_SECURE") == "1", samesite="strict")

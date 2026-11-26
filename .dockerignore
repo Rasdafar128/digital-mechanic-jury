@@ -14,15 +14,9 @@
 !/web/
 !/web/**
 !/economics/
-!/economics/model.js
-!/economics/view.js
-!/economics/economics.css
-!/economics/index.html
 !/economics/unit-economics.xlsx
 !/economics/request-cost.xlsx
-!/economics/chat-usage.json
 !/demo/
-!/demo/index.html
 !/demo/demo.mp4
 !/demo/pitch.mp4
 !/demo/pitch.ru.vtt

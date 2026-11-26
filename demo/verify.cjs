@@ -69,13 +69,13 @@ async function verifyHistoryTicket(page, receipt) {
   const bookmark = () => page.evaluate(() => JSON.parse(sessionStorage.getItem('mechanic.case')));
   const confirmed = await bookmark();
   await page.goto(base+'/?vehicle=O658MX98&check=S-0061');
-  await page.locator('.verdict').waitFor();
+  await page.locator('.hero').waitFor();
   await page.locator('[data-nav=ticket]').click();
   await page.locator('#prepare-ticket').click();
   await page.locator('#confirm-ticket').waitFor();
   const draft = await bookmark();
   await page.goto(base+'/?vehicle=P456AT178&check=S-0003');
-  await page.locator('.verdict').waitFor();
+  await page.locator('.hero').waitFor();
   await page.locator('[data-nav=fleet]').click();
   const previous = await bookmark();
   const openHistory = () => page.locator('[data-fleet-history=O658MX98]').click();
@@ -96,7 +96,7 @@ async function verifyHistoryTicket(page, receipt) {
     await page.locator('#detail-content').evaluate(el=>{el.scrollTop=el.scrollHeight;});
     assert(await page.locator('#detail-dialog [data-close]').evaluate(button=>{
       const box=button.getBoundingClientRect();
-      return document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)===button;
+      return button.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));
     }), 'Кнопка закрытия истории остаётся доступной внизу списка.');
     await open.click();
     await page.locator('.delivery').filter({hasText:receipt}).waitFor();
@@ -126,7 +126,7 @@ async function verifyHistoryTicket(page, receipt) {
     assert.equal(await page.locator('.hero-verdict, .delivery').count(),0);
     assert.deepEqual(mutationPaths,[],'Просмотр заявок и выбор проверки выполняются без отправки данных.');
     await page.locator('#run-diagnosis').click();
-    await page.locator('.verdict').filter({hasText:'Сбой проверки'}).waitFor();
+    await page.locator('.hero').filter({hasText:'Сбой проверки'}).waitFor();
     assert.deepEqual(mutationPaths,['/api/diagnose']);
   } finally {
     page.off('request',watch);
@@ -155,6 +155,9 @@ async function verifyFleetSearch(page) {
     await search.fill(query);
     assert.deepEqual(await ids(),[],query);
   }
+  await page.getByRole('button',{name:'Сбросить поиск и фильтры'}).click();
+  assert.equal(await search.inputValue(),'');
+  assert.equal((await ids()).length,50);
   await search.fill('ямз-536');
   assert.equal((await ids()).length,12);
   await page.locator('[data-fleet-filter=quarantine]').click();
@@ -166,6 +169,44 @@ async function verifyFleetSearch(page) {
   assert.equal((await ids()).length,10);
   await page.locator('[data-fleet-filter=all]').click();
   assert.equal((await ids()).length,50);
+}
+
+async function prepareFromInstruction(page) {
+  const writes = [];
+  const track = request => {
+    const path = new URL(request.url()).pathname;
+    if (request.method() === 'POST' && /\/(draft|confirm|deliver)$/.test(path)) writes.push(path.split('/').pop());
+  };
+  page.on('request',track);
+  const dialog = page.locator('#detail-dialog[open]');
+  const open = async () => {
+    await page.locator('[data-nav=overview]').click();
+    await page.locator('#open-instruction').click();
+    await dialog.locator('#instruction-body .steps li').first().waitFor();
+  };
+  try {
+    await open();
+    const language = dialog.locator('#instruction-language');
+    assert.deepEqual(await language.locator('option').evaluateAll(options=>options.map(option=>option.value)),['ru','tg','uz','hi']);
+    await language.selectOption('uz');
+    await dialog.locator('.steps li p[lang=uz]').first().waitFor();
+    await dialog.locator('.steps li .original p[lang=ru]').first().waitFor();
+    await language.selectOption('ru');
+    const prepare = dialog.locator('#instruction-prepare-ticket');
+    await page.route('**/draft',route=>route.fulfill({status:503,json:{error:'Временный сбой подготовки.'}}),{times:1});
+    await prepare.click();
+    await dialog.getByRole('alert').filter({hasText:'Временный сбой подготовки'}).waitFor();
+    assert(await prepare.isEnabled());
+    writes.length = 0;
+    await prepare.click();
+    await page.locator('#confirm-ticket').waitFor();
+    await open();
+    await dialog.locator('#instruction-open-ticket').click();
+    await page.locator('#confirm-ticket').waitFor();
+    assert.deepEqual(writes,['draft'],'Открытие инструкции и возврат к черновику не должны передавать заявку');
+  } finally {
+    page.off('request',track);
+  }
 }
 
 async function verify(browser, viewport) {
@@ -193,20 +234,19 @@ async function verify(browser, viewport) {
     await nav('ticket');
     assert.equal(await page.locator('#prepare-ticket').count(),0,'Предыдущая заявка должна быть недоступна после смены ТС');
     await page.locator('#run-diagnosis').click();
-    await page.locator('.verdict').waitFor();
-    assert.match(await page.locator('.verdict').innerText(),/запис/i);
+    await page.locator('.hero').waitFor();
+    assert.match(await page.locator('.hero').innerText(),/запис/i);
     await nav('ticket');
     assert.equal(await page.locator('#prepare-ticket').count(),0);
 
     for (const [id,expected] of [['S-0001','Норма'], ['S-0003','Сбой проверки'], ['S-0063','Отклонение']]) {
-      await page.goto(base + '/demo/');
-      await fits();
-      await page.locator('.scenarios a[href*="'+ id +'"]').click();
-      await page.locator('.verdict').waitFor();
-      const text = await page.locator('.verdict').innerText();
+      await page.goto(base+'/?vehicle='+(id==='S-0063'?'O658MX98':'P456AT178')+'&check='+id);
+      await page.locator('.hero').waitFor();
+      const text = await page.locator('.hero').innerText();
       assert(text.includes(id) && text.includes(expected),text);
       await fits();
     }
+    await page.locator('#open-chat').click();
     await page.getByRole('button',{name:'Какой тепловой зазор клапанов?'}).click();
     const answer = page.locator('.message.assistant').last();
     await answer.waitFor();
@@ -222,9 +262,7 @@ async function verify(browser, viewport) {
     await page.getByRole('button',{name:'Можно ли своим ходом перегнать машину на базу?'}).click();
     await page.waitForFunction(()=>document.querySelectorAll('.message.assistant').length===2);
     assert.match(await page.locator('.message.assistant').last().innerText(),/недостаточ/i);
-    await nav('ticket');
-    await page.locator('#prepare-ticket').click();
-    await page.locator('#confirm-ticket').waitFor();
+    await prepareFromInstruction(page);
     const draftId = await page.evaluate(()=>JSON.parse(sessionStorage.getItem('mechanic.case')).id);
     // Restore the saved order alongside a differently sorted report. Citations
     // in the order must still point to the pages the mechanic is reviewing.
@@ -287,21 +325,12 @@ async function verify(browser, viewport) {
     ]);
     assert.deepEqual(diagnosis.request().postDataJSON(),{vehicle_id:'O658MX98',session_id:'S-0063'});
     assert.equal((await diagnosis.json()).report.anomaly_type,'F01');
-    await page.getByRole('link',{name:'Смотреть демо'}).click();
-    await fits();
-    for (const [label,file,filename] of [
-      ['Скачать описание решения', 'submission/solution.pdf', 'digital-mechanic.pdf'],
-      ['Скачать расчёт стоимости запроса', 'economics/request-cost.xlsx', 'request-cost.xlsx']
-    ]) {
-      const link = page.getByRole('link',{name:new RegExp(label)});
-      const [download] = await Promise.all([page.waitForEvent('download'),link.click()]);
-      assert.equal(download.suggestedFilename(),filename);
-      const received = await readFile(await download.path());
-      assert.ok(received.equals(await readFile(path.join(__dirname,'..',file))),file);
+    assert.equal(await page.locator('nav a[href*="economics"],a[href*="/demo/"]').count(),0);
+    for(const file of ['submission/solution.pdf','economics/request-cost.xlsx']){
+      const download=await context.request.get(base+'/'+file);
+      assert.equal(download.status(),200);
+      assert.ok((await download.body()).equals(await readFile(path.join(__dirname,'..',file))),file);
     }
-    await page.getByRole('link',{name:'Открыть калькулятор пилота'}).click();
-    await page.locator('#netCash').waitFor();
-    await fits();
     assert.deepEqual(errors,[]);
     console.log('PASS',viewport.width+'×'+viewport.height,'— C1–C4, PDF, квитанция, история заявок и выбор прежней проверки');
   } finally {

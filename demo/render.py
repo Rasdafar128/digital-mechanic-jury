@@ -14,10 +14,10 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 W, H, FPS, RATE = 1440, 900, 24, 44100
-BG = (23, 42, 36)
-INK = (245, 246, 239)
-MUTED = (173, 189, 186)
-ACCENT = (215, 238, 145)
+BG = (20, 35, 52)
+INK = (244, 248, 253)
+MUTED = (183, 201, 224)
+ACCENT = (133, 185, 255)
 
 
 @lru_cache(maxsize=32)
@@ -40,8 +40,8 @@ def draw_dial(draw, t):
         inner = r - (27 if i % 5 == 0 else 10)
         co, si = math.cos(ang), math.sin(ang)
         draw.line((cx + inner*co, cy + inner*si, cx + r*co, cy + r*si),
-                  fill=ACCENT if i/75 < t else (54,73,73), width=3 if i % 5 == 0 else 1)
-    draw.ellipse((cx-208, cy-208, cx+208, cy+208), outline=(45,63,63), width=1)
+                  fill=ACCENT if i/75 < t else (56, 78, 104), width=3 if i % 5 == 0 else 1)
+    draw.ellipse((cx-208, cy-208, cx+208, cy+208), outline=(44, 64, 88), width=1)
     draw.arc((cx-238, cy-238, cx+238, cy+238), 122, 122 + int(310*t), fill=ACCENT, width=5)
     a = math.radians(122 + 310*t)
     draw.line((cx, cy, cx+204*math.cos(a), cy+204*math.sin(a)), fill=ACCENT, width=5)
@@ -53,7 +53,7 @@ def title_card(scene, position):
     d = ImageDraw.Draw(im)
     for x in range(0,W,44):
         for y in range(0,H,44):
-            d.ellipse((x,y,x+1,y+1),fill=(44,59,59))
+            d.ellipse((x,y,x+1,y+1),fill=(44, 62, 83))
     easing = 1-(1-min(position/0.8,1))**3
     draw_dial(d, .14 + .62*easing + .018*math.sin(position*1.2))
     d.rectangle((76,88,100,94), fill=ACCENT)

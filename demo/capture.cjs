@@ -86,12 +86,12 @@ async function record() {
       await page.locator('#inspection-select').selectOption(inspection);
       await pause(950);
       await click(page.locator('#run-diagnosis'));
-      await page.locator('#question').waitFor();
+      await page.locator('.hero').filter({hasText:inspection}).waitFor();
     }
-    await page.locator('#run-diagnosis').waitFor();
+    await page.locator('.hero-verdict').waitFor();
     await mark('Сигнал по машине автопарка','В проверке ЯМЗ пятьсот тридцать шесть обнаружено отклонение в клапанном механизме.',4,page.locator('.hero'));
     await pause(1100);
-    await diagnose('O658MX98','S-0063');
+    await click(page.locator('#open-chat'));
     await pause(2000);
     const clearance=await ask('Какой тепловой зазор клапанов?');
     await page.getByText(/0,30|0[.,]3[–-]/).last().waitFor();
@@ -102,8 +102,12 @@ async function record() {
     await click(source);
     await pause(1700);
     await click(page.locator('#detail-dialog [data-close]'));
-    await nav('ticket');
-    await click(page.locator('#prepare-ticket'));
+    await nav('overview');
+    await click(page.locator('#open-instruction'));
+    await page.locator('.steps li').first().waitFor();
+    await mark('Порядок проверки','Механик открывает инструкцию и готовит по ней черновик заявки.',3,page.locator('#detail-dialog'));
+    await pause(1700);
+    await click(page.locator('#instruction-prepare-ticket'));
     await page.locator('#confirm-ticket').waitFor();
     await pause(1100);
     await click(page.locator('#confirm-ticket'));
@@ -120,8 +124,9 @@ async function record() {
     await mark('Можно ли перегнать машину?','Для решения о перегоне в руководстве недостаточно данных. Нужна дефектовка.',3,refusal);
     await pause(2750);
     await diagnose('P456AT178','S-0003');
-    await page.locator('main').filter({hasText:/[Пп]овтор.*запис/}).waitFor();
-    await mark('Сбой акустической проверки','При плохой записи помощник просит повторить проверку.',3,page.locator('.verdict'));
+    const failed=page.locator('.hero.invalid').filter({hasText:'Сбой проверки'});
+    await failed.getByRole('heading',{name:'Запишите двигатель повторно'}).waitFor();
+    await mark('Сбой акустической проверки','При плохой записи помощник просит повторить проверку.',3,failed);
     await pause(2600);
     await nav('fleet');
     await click(page.locator('[data-fleet-filter=quarantine]'));
@@ -130,10 +135,6 @@ async function record() {
     await mark('История приоритетной машины','Главный механик открывает машины в карантине и видит историю проверок.',3,page.locator('#detail-dialog figure'));
     await pause(2300);
     await click(page.locator('#detail-dialog [data-close]'));
-    await click(page.getByRole('link',{name:'Экономика'}));
-    await page.locator('#netCash').waitFor();
-    await mark('Расчёт для автопарка','В калькуляторе можно задать нагрузку своего парка и оценить эффект после оплаты подписки.',4,page.locator('.results'));
-    await pause(3200);
     if (errors.length) throw Error(errors.join('\n'));
     const video = page.video();
     await context.close();
@@ -141,7 +142,7 @@ async function record() {
     await video.saveAs(raw);
     execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-y','-i',raw,'-map','0:v:0','-c:v','libx264','-crf','17',
       '-preset','fast','-pix_fmt','yuv420p','-movflags','+faststart',path.join(__dirname,'demo.mp4')],{stdio:'inherit'});
-    const story = [{lines:['Цифровой','механик'],subtitle:'От ML-отчёта до заявки на дефектовку',
+    const story = [{lines:['Цифровой','механик'],subtitle:'От проверки двигателя до заявки в ТОиР',
       seconds:2.8,narration:'Цифровой механик.'},...chapters];
     fs.writeFileSync(path.join(run,'story.json'),JSON.stringify(story,null,2));
     console.log('Запись сохранена. Материалы короткой версии:',path.join(run,'story.json'));

@@ -245,9 +245,10 @@ class Workflow(unittest.TestCase):
         self.assertEqual(status, 416)
 
     def test_static_and_health(self):
-        for path in ["/", "/style.css", "/economics/", "/economics/model.js", "/economics/view.js",
-                     "/economics/economics.css", "/api/health"]:
+        for path in ["/", "/style.css", "/api/health", "/economics/request-cost.xlsx"]:
             self.assertEqual(self.call("GET", path)[0], HTTPStatus.OK, path)
+        for path in ("/demo/", "/economics/"):
+            self.assertEqual(self.call("GET", path)[0], HTTPStatus.PERMANENT_REDIRECT)
         status, description = self.call("GET", "/submission/solution.pdf", cookie="")
         self.assertEqual(status, HTTPStatus.OK)
         self.assertTrue(description.startswith(b"%PDF-"))
