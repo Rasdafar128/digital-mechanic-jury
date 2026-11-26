@@ -570,6 +570,16 @@ def _source_reply(pages):
     return {"text": "\n".join(lines), "sources": pages, "mode": "retrieval"}
 
 
+def _last_citations(history, model):
+    # The server reads previous answers from this specific case in SQLite.
+    for turn in reversed(history[-8:] if isinstance(history, list) else []):
+        if isinstance(turn, dict) and (turn.get("role") == "assistant" or "question" in turn):
+            return [page for page in turn.get("sources", [])
+                    if isinstance(page, dict) and _key(page.get("model")) == _key(model)
+                    and page.get("source") and page.get("page") and page.get("title")]
+    return None
+
+
 def _page_terms(page):
     content = [page["title"], page["text"], *page.get("tags", [])]
     content.extend(fact["text"] for fact in page.get("facts", []))
@@ -611,24 +621,18 @@ def answer(report, pages, question, history=None):
         analysis = analyze(report, pages)
         return {"text": analysis["summary"], "sources": [], "mode": "report"}
     if re.fullmatch(r"[\s]*(?:а )?(?:какой источник|что указано в руководстве|откуда (?:это|данные)|на какой странице|покажи (?:источник|страницу))[?.!\s]*", q):
-        if isinstance(history, list):
-            for turn in reversed(history[-8:]):
-                if isinstance(turn, dict) and (turn.get("role") == "assistant" or "question" in turn):
-                    # The server loads prior turns from the same case in SQLite.
-                    # A previous search may have found a different physical page
-                    # than the diagnostic fault or today's generic source query.
-                    confirmed = [source for source in turn.get("sources", [])
-                                 if isinstance(source, dict) and _key(source.get("model")) == _key(model)
-                                 and source.get("source") and source.get("page") and source.get("title")]
-                    if confirmed:
-                        return _source_reply(confirmed)
-                    return {"text": "В предыдущем ответе нет ссылки на руководство.", "sources": [], "mode": "abstain"}
+        confirmed = _last_citations(history, model)
+        if confirmed:
+            return _source_reply(confirmed)
+        if confirmed == []:
+            return {"text": "В предыдущем ответе нет ссылки на руководство.", "sources": [], "mode": "abstain"}
         ranked = _rank(pages, model, context)[:2]
         if ranked:
             return _source_reply(ranked)
     # General follow-ups inherit the case. New technical nouns must match a page.
     focus = terms - QUESTION_FILLER
     subject = labels[0] if official and labels else _report_context(findings, labels)[:300]
+    norm_risk_followup = False
     if re.search(r"периодич|интервал|когда.{0,20}(провер|контрол)|как часто|через скольк", q):
         focus.difference_update({"когда", "часто", "через"})
         focus.add("перио")
@@ -641,13 +645,21 @@ def answer(report, pages, question, history=None):
             for turn in reversed(history[-8:]):
                 if isinstance(turn, dict) and (turn.get("role") == "user" or "question" in turn):
                     previous = _string(turn.get("question") or turn.get("content") or turn.get("text"), 1000)
-                    prior_topic = _tokens(normalized_question(previous)) - _tokens(model) - QUESTION_FILLER
+                    previous = normalized_question(previous)
+                    norm_risk_followup = intent == "risk" and _intent(previous) == "norm"
+                    prior_topic = _tokens(previous) - _tokens(model) - QUESTION_FILLER
                     if _rank(pages, model, prior_topic):
                         topic = prior_topic
                         subject = previous
                     break
         ranked = _rank(pages, model, topic)
-        if official and report.get("anomaly_type") and topic == context:
+        if norm_risk_followup:
+            # A specification is not a measurement. Follow its cited evidence
+            # and require an authored risk for that same component and edition.
+            ranked = [page for page in (_last_citations(history, model) or [])
+                      if {"norm", "risk"} <= {fact["kind"] for fact in page.get("facts", [])}]
+            subject = " / ".join(dict.fromkeys(page["title"] for page in ranked))
+        elif official and report.get("anomaly_type") and topic == context:
             direct = _corpus_pages(model, fault_code=report["anomaly_type"])
             if direct:
                 allowed = {_page_key(page) for page in direct}
@@ -694,6 +706,8 @@ def answer(report, pages, question, history=None):
                 "action": "Что нужно проверить при этом отклонении по руководству?",
                 "norm": "Какие нормативы приводит руководство для обсуждаемой проверки?",
             }.get(intent, question)
+            if norm_risk_followup:
+                selector_question = "Каковы последствия отклонения от нормы для механизма, описанного в разделе?"
     selection = _select_with_model(selector_question, options, selector_context)
     if selection == []:
         return {"text": NO_ANSWER, "sources": [], "mode": "abstain"}
@@ -702,4 +716,6 @@ def answer(report, pages, question, history=None):
         if page not in sources:
             sources.append(page)
         sentences.append(f"{phrase} [{sources.index(page) + 1}]")
+    if norm_risk_followup:
+        sentences.insert(0, "В предыдущем ответе указан допуск. Чтобы установить отклонение, сравните с ним результат измерения.")
     return {"text": "\n\n".join(sentences), "sources": sources, "mode": "model" if selection is not None else "retrieval"}

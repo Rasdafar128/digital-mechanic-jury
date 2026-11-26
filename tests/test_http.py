@@ -84,6 +84,28 @@ class Workflow(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=5) as pool:
             self.assertEqual(len(set(pool.map(make, range(5)))), 1)
 
+    def test_norm_risk_and_source_follow_the_cited_manual(self):
+        def dialogue(first):
+            _, case = self.call("POST", "/api/diagnose", {"vehicle_id": "O658MX98", "session_id": "S-0063"})
+            path = f"/api/cases/{case['id']}/chat"
+            return [self.call("POST", path, {"question": q})[1]
+                    for q in (first, "Почему это опасно?", "Откуда это?")]
+
+        norm, risk, citation = dialogue("Какой тепловой зазор клапанов?")
+        self.assertIn("0,30–0,40", norm["text"])
+        self.assertIn("результат измерения", risk["text"])
+        self.assertIn("Большой зазор", risk["text"])
+        self.assertIn("износ", risk["text"])
+        for result in (norm, risk, citation):
+            self.assertEqual([p["pdf_page"] for p in result["sources"]], [173])
+
+        for question in ("Какой момент затяжки шатунных болтов у ЗМЗ-5234.10?",
+                         "Какой момент затяжки шатунных болтов?"):
+            with self.subTest(question=question):
+                _, risk, citation = dialogue(question)
+                self.assertEqual((risk["mode"], risk["sources"]), ("abstain", []))
+                self.assertEqual((citation["mode"], citation["sources"]), ("abstain", []))
+
     def test_unknown_model_is_not_matched_to_demo_manual(self):
         _, data = self.call("POST", "/api/cases", {"report": {"engine_model": "Other", "defect": "стук"}})
         self.assertEqual(data["analysis"]["sources"], [])
