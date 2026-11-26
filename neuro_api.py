@@ -8,6 +8,7 @@ import re
 import sqlite3
 from contextlib import closing
 from functools import lru_cache
+from http.client import HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib import error, request
@@ -80,7 +81,7 @@ def _post(url, payload, expected):
         if exc.code in (404, 418, 422):
             raise NeuroError(exc.code, f"Сервис отклонил запрос ({exc.code}).") from exc
         raise NeuroError(502, f"Внешний сервис вернул HTTP {exc.code}.") from exc
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, HTTPException) as exc:
         raise NeuroError(502, "Не получен корректный ответ внешнего сервиса.") from exc
 
 

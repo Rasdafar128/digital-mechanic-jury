@@ -315,7 +315,7 @@ function renderDelivery(ticket,delivery){
   }
   const pending=delivery?.status==='pending';
   if(delivery?.status==='rejected')return '<div class="delivery"><h3>Система отклонила заявку</h3><p>'+esc(delivery.message||'Уточните поля заявки.')+'</p>'+btn('deliver-ticket','Повторить передачу','neutral')+'</div>';
-  return '<div class="delivery"><h3>Передача в ТОиР</h3><p class="small">'+(pending?'Принятие системой пока не подтверждено.':'После передачи здесь появятся система-получатель и квитанция.')+'</p>'+btn('deliver-ticket',pending?'Проверить доставку':'Передать в ТОиР →','primary')+'</div>';
+  return '<div class="delivery"><h3>Передача в ТОиР</h3><p class="small">'+(pending?esc(delivery.message||'Ожидаем квитанцию от ТОиР.'):'После передачи здесь появятся система-получатель и квитанция.')+'</p>'+btn('deliver-ticket',pending?'Обновить статус':'Передать в ТОиР →','primary')+'</div>';
 }
 function ticketView(){
   if(!allowsTicket() || !canRegister())return viewTitle('Заявка ТОиР',analysis().model)+ticketTeaser();

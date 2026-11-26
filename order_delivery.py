@@ -54,7 +54,9 @@ def deliver(db, key, report, analysis, ticket):
     except neuro_api.NeuroError as exc:
         # A timeout can follow a successful POST. Never generate a duplicate automatically.
         record["status"] = "rejected" if exc.status in (400, 404, 418, 422) else "pending"
-        record["message"] = str(exc)
+        record["message"] = (str(exc) if record["status"] == "rejected" else
+                             "Квитанция не получена. Проверьте регистрацию в ТОиР по машине "
+                             f"{payload['vehicle_id']} и сеансу {payload['session_id']}.")
     else:
         record.update(status="delivered", receipt_id=receipt["ticket_id"])
     with db:

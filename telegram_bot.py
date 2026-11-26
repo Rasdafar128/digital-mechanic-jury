@@ -204,7 +204,7 @@ def answer_message(db, msg, download=None):
             if delivery["status"] == "delivered":
                 text += f" Номер ТОиР: {delivery['receipt_id']}."
             elif delivery["status"] == "pending":
-                text += " Ожидается подтверждение приёма в ТОиР."
+                text += " " + (delivery.get("message") or "Ожидается подтверждение приёма в ТОиР.")
             else:
                 text += " ТОиР отклонил передачу: " + delivery.get(
                     "message", "проверьте поля."
