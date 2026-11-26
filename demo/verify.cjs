@@ -63,6 +63,68 @@ async function verifySavedTicket(page, receipt) {
   }
 }
 
+async function verifyHistoryTicket(page, receipt) {
+  const bookmark = () => page.evaluate(() => JSON.parse(sessionStorage.getItem('mechanic.case')));
+  const confirmed = await bookmark();
+  await page.goto(base+'/?vehicle=O658MX98&check=S-0061');
+  await page.locator('.verdict').waitFor();
+  await page.locator('[data-nav=ticket]').click();
+  await page.locator('#prepare-ticket').click();
+  await page.locator('#confirm-ticket').waitFor();
+  const draft = await bookmark();
+  await page.goto(base+'/?vehicle=P456AT178&check=S-0003');
+  await page.locator('.verdict').waitFor();
+  await page.locator('[data-nav=fleet]').click();
+  const previous = await bookmark();
+  const openHistory = () => page.locator('[data-fleet-history=O658MX98]').click();
+  const mutationPaths = [];
+  const watch = req => {if(req.method()==='POST')mutationPaths.push(new URL(req.url()).pathname);};
+  page.on('request',watch);
+  try {
+    await openHistory();
+    const row = page.locator('#history-orders li').filter({hasText:receipt});
+    const open = row.getByRole('button');
+    await page.route('**/api/cases/'+confirmed.id, route => route.fulfill({
+      status:503, contentType:'application/json', body:JSON.stringify({error:'Временный сбой чтения заявки.'})
+    }), {times:1});
+    await open.click();
+    await row.getByRole('status').filter({hasText:'Временный сбой чтения'}).waitFor();
+    assert.equal((await bookmark()).id,previous.id);
+    assert(await open.isEnabled());
+    await page.locator('#detail-content').evaluate(el=>{el.scrollTop=el.scrollHeight;});
+    assert(await page.locator('#detail-dialog [data-close]').evaluate(button=>{
+      const box=button.getBoundingClientRect();
+      return document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)===button;
+    }), 'Кнопка закрытия истории остаётся доступной внизу списка.');
+    await open.click();
+    await page.locator('.delivery').filter({hasText:receipt}).waitFor();
+    assert.equal((await bookmark()).id,confirmed.id);
+    assert.equal(await page.locator('#detail-dialog').evaluate(el=>el.open),false);
+    assert.equal(await page.locator('#deliver-ticket, #confirm-ticket').count(),0);
+    const packet = await page.context().request.get(base+'/api/cases/'+confirmed.id+'/ticket.json');
+    assert.equal((await packet.json()).body.case_id,confirmed.id);
+    await page.locator('[data-nav=fleet]').click();
+    await openHistory();
+    await page.locator('[data-history-case="'+draft.id+'"]').click();
+    await page.locator('#confirm-ticket').waitFor();
+    assert.equal((await bookmark()).id,draft.id);
+    assert.match(await page.locator('.ticket-fields').innerText(),/S-0061/);
+    await page.locator('[data-nav=fleet]').click();
+    await openHistory();
+    await page.getByRole('button',{name:'Выбрать проверку S-0062',exact:true}).click();
+    await page.getByRole('heading',{name:'Выбрана проверка S-0062'}).waitFor();
+    assert.equal(await page.locator('#vehicle-select').inputValue(),'O658MX98');
+    assert.equal(await page.locator('#inspection-select').inputValue(),'S-0062');
+    assert.equal(await page.locator('.hero-verdict, .delivery').count(),0);
+    assert.deepEqual(mutationPaths,[],'Просмотр заявок и выбор проверки выполняются без отправки данных.');
+    await page.locator('#run-diagnosis').click();
+    await page.locator('.verdict').filter({hasText:'Сбой проверки'}).waitFor();
+    assert.deepEqual(mutationPaths,['/api/diagnose']);
+  } finally {
+    page.off('request',watch);
+  }
+}
+
 async function verify(browser, viewport) {
   const context = await browser.newContext({viewport, locale:'ru-RU'});
   const page = await context.newPage();
@@ -147,8 +209,9 @@ async function verify(browser, viewport) {
     await page.locator('[data-fleet-history]').first().click();
     await page.locator('#detail-dialog figure').waitFor();
     assert((await page.locator('.bar-col').count()) >= 3);
+    await verifyHistoryTicket(page,receipt);
     assert.deepEqual(errors,[]);
-    console.log('PASS',viewport.width+'×'+viewport.height,'— вердикт, выбор ТС, C1–C4, PDF, квитанция и ссылки из видео');
+    console.log('PASS',viewport.width+'×'+viewport.height,'— C1–C4, PDF, квитанция, история заявок и выбор прежней проверки');
   } finally {
     await context.close();
   }

@@ -75,11 +75,15 @@ function trend(vehicle){
   }).join('')+'</div><p class="hint">Шкала 0–1. Пропуск означает сбой записи.</p></figure>';
 }
 function reportHistory(vehicle){
-  return sessionList(vehicle).map(c=>'<li><div class="history-head"><strong>'+esc(shortDate(c.checked_at)+' · '+c.session_id)+'</strong>'+badge(c.status==='normal'?'normal':c.status==='anomaly'?'warning':'unknown',statuses[c.status]||c.status)+'</div><p>'+esc(c.anomaly_title || c.description)+'</p></li>').join('');
+  return sessionList(vehicle).map(c=>{
+    const label=esc(shortDate(c.checked_at))+' · <span>'+esc(c.session_id)+'</span>';
+    const choose='<button type="button" class="history-check" data-history-vehicle="'+esc(vehicle.vehicle_id)+'" data-history-check="'+esc(c.session_id)+'" aria-label="Выбрать проверку '+esc(c.session_id)+'">'+label+'</button>';
+    return '<li><div class="history-head">'+choose+badge(c.status==='normal'?'normal':c.status==='anomaly'?'warning':'unknown',statuses[c.status]||c.status)+'</div><p>'+esc(c.anomaly_title || c.description)+'</p></li>';
+  }).join('');
 }
 async function fleetHistory(v){
   const history=reportHistory(v);
-  showDetail('История '+v.vehicle_id,trend(v)+'<ol class="history">'+history+'</ol><div id="history-orders"></div>');
+  showDetail('История '+v.vehicle_id,trend(v)+'<ol class="history">'+history+'</ol><div id="history-orders"><p class="small">Загружаем заявки…</p></div>');
   const record=current();
   if(!record)return;
   const endpoint='/api/fleet/'+encodeURIComponent(v.vehicle_id)+'/history';
@@ -88,10 +92,36 @@ async function fleetHistory(v){
     const data=await api(endpoint);
     if(host.isConnected){
       const tickets=list(data.cases).filter(row=>row.ticket_status);
-      const items=tickets.map(t=>[shortDate(t.ticket_created_at||t.created_at),t.session_id,t.ticket_id,t.ticket_state_label||tagText[t.ticket_status],t.receipt_id].filter(Boolean).map(esc).join(' · '));
-      host.innerHTML='<h3>Заявки этой сессии</h3>'+(items.length?'<ul class="bullets">'+items.map(item=>'<li>'+item+'</li>').join('')+'</ul>':'<p class="small">Заявок по машине ещё нет.</p>');
+      const items=tickets.map(t=>{
+        const summary=[shortDate(t.ticket_created_at||t.created_at),t.session_id,t.ticket_id,t.ticket_state_label||tagText[t.ticket_status],t.receipt_id].filter(Boolean).map(esc).join(' · ');
+        return '<li><span>'+summary+'</span><button type="button" class="btn neutral" data-history-case="'+esc(t.id)+'" data-ticket-id="'+esc(t.ticket_id)+'" aria-label="Открыть заявку '+esc(t.ticket_id)+'">Открыть заявку</button><span role="status" class="small"></span></li>';
+      });
+      host.innerHTML='<h3>Заявки этой сессии</h3>'+(items.length?'<ul class="history-tickets">'+items.join('')+'</ul>':'<p class="small">Заявок по машине ещё нет.</p>');
     }
   }catch{if(host.isConnected)host.innerHTML='<p class="small">История заявок недоступна.</p>';}
+}
+async function openHistoryTicket(button){
+  const origin=current();
+  const dialog=button.closest('dialog');
+  const buttons=dialog.querySelectorAll('[data-history-case]');
+  const feedback=button.parentElement.querySelector('[role="status"]');
+  buttons.forEach(control=>{control.disabled=true;});
+  feedback.textContent='Открываем заявку…';
+  try{
+    const saved=await api('/api/cases/'+encodeURIComponent(button.dataset.historyCase));
+    if(current()!==origin || !dialog.open || !button.isConnected)return;
+    if(saved.id!==button.dataset.historyCase || !saved.analysis || saved.ticket?.id!==button.dataset.ticketId){
+      throw new Error('Не удалось сверить номер заявки с историей машины.');
+    }
+    acceptCase(saved,false,'ticket');
+    dialog.close();
+    $('#main').focus({preventScroll:true});
+    window.scrollTo({top:0,behavior:'instant'});
+  }catch(error){
+    if(dialog.open && button.isConnected)feedback.textContent=error.message;
+  }finally{
+    buttons.forEach(control=>{control.disabled=false;});
+  }
 }
 const viewTitle = (title, kicker='') => '<div class="pageheading"><div>'+(kicker?'<p class="kicker">'+esc(kicker)+'</p>':'')+'<h1>'+esc(title)+'</h1></div></div>';
 const btn = (id, text, type='primary') => '<button type="button" class="btn '+type+'" id="'+id+'">'+text+'</button>';
@@ -201,6 +231,7 @@ function showDetail(title,html){
   $('#detail-title').textContent=title;
   $('#detail-content').innerHTML=html;
   $('#detail-dialog').showModal();
+  $('#detail-content').scrollTop=0;
 }
 function allowedDocumentURL(url){
   return typeof url==='string' && (/^https?:\/\//i.test(url)||/^\/manuals\/[a-z0-9_-]+\.pdf(?:#page=\d+)?$/i.test(url));
@@ -471,6 +502,16 @@ document.addEventListener('click',event=>{
   const el=event.target.closest('button,a');
   if(!el)return;
   if(el.hasAttribute('data-close')){el.closest('dialog')?.close();return;}
+  if(el.hasAttribute('data-history-case')){openHistoryTicket(el);return;}
+  if(el.hasAttribute('data-history-check')){
+    const item=fleetSelection(el.dataset.historyVehicle,el.dataset.historyCheck);
+    if(item){
+      el.closest('dialog').close();
+      chooseVehicle(item.v,item.check);
+      $('#run-diagnosis')?.focus({preventScroll:true});
+    }
+    return;
+  }
   if(el.dataset.nav){go(el.dataset.nav);return;}
   if(el.dataset.source!==undefined){showSource(list(analysis().sources)[Number(el.dataset.source)]);return;}
   if(el.dataset.chatSource){const [i,j]=el.dataset.chatSource.split(',').map(Number);showSource(list(messages()[i]?.sources)[j]);return;}
