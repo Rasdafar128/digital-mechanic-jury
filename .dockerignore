@@ -26,6 +26,9 @@
 !/demo/demo.mp4
 !/demo/pitch.mp4
 !/demo/pitch.ru.vtt
+!/submission/
+/submission/**
+!/submission/solution.pdf
 __pycache__
 **/__pycache__/
 **/*.pyc

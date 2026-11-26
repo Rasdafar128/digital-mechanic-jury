@@ -53,7 +53,7 @@ python3 tools/prepare_official.py
 
 ## Метрики, демо и проверка
 
-[Экономика](economics/index.html) и [XLSX](economics/unit-economics.xlsx) разделяют время механика, экономию ФОТ, цену подписки и расходы оператора. Вводите реальные данные пилота. [Одностраничное описание](submission/solution.pdf), [план спринта](submission/plan.md) и [ролики](demo/index.html) входят в комплект. На запущенном стенде доступны `/economics/` и `/demo/`.
+[Экономика](economics/index.html) и [XLSX](economics/unit-economics.xlsx) разделяют время механика, экономию ФОТ, цену подписки и расходы оператора. Вводите реальные данные пилота. [Одностраничное описание](submission/solution.pdf), [план спринта](submission/plan.md) и [ролики](demo/index.html) входят в комплект. На странице [демонстрации](http://217.60.39.70:18080/demo/) можно скачать описание проекта и форму стоимости запроса, открыть калькулятор и повторить проверки по сеансам.
 
 ```sh
 python3 -m unittest discover -s tests -v

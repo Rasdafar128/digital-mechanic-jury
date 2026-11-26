@@ -34,6 +34,7 @@ WEB_ASSETS = {"/": "static/index.html", "/index.html": "static/index.html",
                           "/economics/unit-economics.xlsx": "economics/unit-economics.xlsx",
                           "/economics/request-cost.xlsx": "economics/request-cost.xlsx",
                           "/economics/chat-usage.json": "economics/chat-usage.json",
+                          "/submission/solution.pdf": "submission/solution.pdf",
                           "/demo/pitch.ru.vtt": "demo/pitch.ru.vtt",
                           "/demo/pitch.mp4": "demo/pitch.mp4", "/demo/": "demo/index.html", "/demo/demo.mp4": "demo/demo.mp4"}
 

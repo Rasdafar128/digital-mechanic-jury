@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 VALVE_MANUAL_SIZE = 6_708_993
 VALVE_MANUAL_SHA256 = "402bc070b9f63d9aab3058e44e8418fcfaf5b9198f7a22a4cc93d9bbef94a7c3"
 JURY_FILES = ("demo/pitch.mp4", "demo/demo.mp4", "demo/pitch.ru.vtt",
-              "economics/request-cost.xlsx", "economics/unit-economics.xlsx")
+              "economics/request-cost.xlsx", "economics/unit-economics.xlsx", "submission/solution.pdf")
 
 
 class CheckFailed(Exception):
@@ -88,8 +88,8 @@ def verify_jury_materials(stand, answer):
             "Вызов модели для выбора выдержки не подтверждён токенами.")
     require(answer.get("mode") == "model" and answer.get("tool") == "manual",
             "Модель ответила, но выбор выдержки для контрольного вопроса не подтверждён.")
-    print("Без авторизации скачаны оригинальный PDF, оба ролика, субтитры и оба XLSX. "
-          "Совпали SHA-256 всех шести файлов. "
+    print("Без авторизации скачаны руководство, описание решения, оба ролика, субтитры и оба XLSX. "
+          f"Совпали SHA-256 всех файлов ({1 + len(JURY_FILES)}). "
           f"Модель выбрала выдержку ({evidence['prompt_tokens']} входных и {evidence['completion_tokens']} выходных токенов).")
 
 

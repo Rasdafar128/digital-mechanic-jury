@@ -1,5 +1,7 @@
 // Run against a test stand with Mock ML and Mock ТОиР. This creates one mock ticket per viewport.
 const assert = require('node:assert/strict');
+const {readFile} = require('node:fs/promises');
+const path = require('node:path');
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const base = process.env.DEMO_APP_URL;
 if (!base) throw Error('Укажите DEMO_APP_URL для тестового стенда.');
@@ -210,6 +212,21 @@ async function verify(browser, viewport) {
     await page.locator('#detail-dialog figure').waitFor();
     assert((await page.locator('.bar-col').count()) >= 3);
     await verifyHistoryTicket(page,receipt);
+    await page.getByRole('link',{name:'Смотреть демо'}).click();
+    await fits();
+    for (const [label,file,filename] of [
+      ['Скачать описание решения', 'submission/solution.pdf', 'digital-mechanic.pdf'],
+      ['Скачать расчёт стоимости запроса', 'economics/request-cost.xlsx', 'request-cost.xlsx']
+    ]) {
+      const link = page.getByRole('link',{name:new RegExp(label)});
+      const [download] = await Promise.all([page.waitForEvent('download'),link.click()]);
+      assert.equal(download.suggestedFilename(),filename);
+      const received = await readFile(await download.path());
+      assert.ok(received.equals(await readFile(path.join(__dirname,'..',file))),file);
+    }
+    await page.getByRole('link',{name:'Открыть калькулятор пилота'}).click();
+    await page.locator('#netCash').waitFor();
+    await fits();
     assert.deepEqual(errors,[]);
     console.log('PASS',viewport.width+'×'+viewport.height,'— C1–C4, PDF, квитанция, история заявок и выбор прежней проверки');
   } finally {

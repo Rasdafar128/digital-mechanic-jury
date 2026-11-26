@@ -248,4 +248,8 @@ class Workflow(unittest.TestCase):
         for path in ["/", "/style.css", "/economics/", "/economics/model.js", "/economics/view.js",
                      "/economics/economics.css", "/api/health"]:
             self.assertEqual(self.call("GET", path)[0], HTTPStatus.OK, path)
-        self.assertEqual(self.call("GET", "/server.py")[0], 404)
+        status, description = self.call("GET", "/submission/solution.pdf", cookie="")
+        self.assertEqual(status, HTTPStatus.OK)
+        self.assertTrue(description.startswith(b"%PDF-"))
+        for path in ("/server.py", "/submission/solution.html", "/submission/plan.md"):
+            self.assertEqual(self.call("GET", path)[0], HTTPStatus.NOT_FOUND, path)
