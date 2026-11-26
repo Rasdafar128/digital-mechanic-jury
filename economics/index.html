@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Экономика пилота · Цифровой механик</title>
+  <link rel="stylesheet" href="economics.css">
+</head>
+<body>
+  <header><div class="shell nav"><a href="../">← Цифровой механик</a><a href="unit-economics.xlsx" download>Скачать пример XLSX ↓</a></div></header>
+  <main class="shell">
+    <h1>Экономика пилота</h1>
+    <p class="intro">Сколько стоит разобрать ML-отчёт по двигателю и подготовить заявку на дефектовку? Подставьте объём обращений, время инженера и тарифы своего предприятия.</p>
+    <p class="tag" id="status">Пример расчёта · сценарные допущения</p>
+    <section class="results" aria-label="Результат расчёта">
+      <article class="focus"><h2>Денежный эффект за месяц</h2><strong id="netCash">—</strong><p>После расходов на сервис</p></article>
+      <article><h2>Время инженера</h2><strong id="savedHours">—</strong><p>Баланс часов в месяц</p></article>
+      <article><h2>Стоимость запроса</h2><strong id="unitCost">—</strong><p>С учётом повторных вызовов</p></article>
+    </section>
+    <div class="layout">
+      <section class="panel"><div class="line"><h2>Параметры</h2><button type="button" id="reset">Вернуть пример</button></div>
+        <form id="form" novalidate>
+          <fieldset><legend>Нагрузка и качество</legend><div id="volume" class="fields"></div></fieldset>
+          <fieldset><legend>Работа инженера</legend><div id="time" class="fields"></div></fieldset>
+          <fieldset><legend>Расходы на сервис</legend><div id="cost" class="fields"></div></fieldset>
+        </form><p id="error" role="status"></p>
+      </section>
+      <aside>
+        <section class="panel"><h2>Из чего складывается эффект</h2>
+          <dl id="breakdown">
+            <div><dt>Время на одном отчёте</dt><dd id="savedMinutes">—</dd></div>
+            <div><dt>Стоимость высвобожденного времени</dt><dd id="laborValue">—</dd></div>
+            <div><dt>Денежная часть эффекта до затрат</dt><dd id="cashValue">—</dd></div>
+            <div><dt>Запросов за месяц</dt><dd id="calls">—</dd></div>
+            <div><dt>Расходы сервиса за месяц</dt><dd id="totalCosts">—</dd></div>
+            <div><dt>Порог безубыточности</dt><dd id="breakEven">—</dd></div>
+            <div><dt>Окупаемость внедрения</dt><dd id="payback">—</dd></div>
+            <div><dt>Эффект первого года с внедрением</dt><dd id="firstYear">—</dd></div>
+          </dl>
+        </section>
+        <details class="panel"><summary>Как проверить на пилоте</summary>
+          <p>Для одной партии обезличенных ML-отчётов сравните ручную обработку и работу с помощником. Распределите однотипные случаи между инженерами в случайном порядке. Запишите длительность до готовой проверенной заявки, все правки и возвраты к ручной работе.</p>
+          <p>Эксперт отмечает, подтверждены ли выводы отчётом, найдено ли верное руководство и принята ли заявка. Из журнала берутся все вызовы сервиса, включая повторные. Из биллинга берутся расходы за тот же период.</p>
+          <p>Рубли возникают при подтверждённом сокращении переработок, подрядных часов или других расходов. Для оценки только высвобождённой мощности установите денежную долю 0%. Дополнительную работу при замедлении оцениваем по полной ставке.</p>
+          <p>Внедрение в примере занимает 40 часов по 1 500 ₽, включая установку, загрузку руководств и обучение. В первом году учитываем эти затраты один раз. Эффект от простоя техники требует отдельных наблюдений. XLSX содержит исходный пример и формулы для редактирования.</p>
+        </details>
+      </aside>
+    </div>
+  </main>
+  <script src="model.js"></script><script src="view.js"></script>
+</body>
+</html>

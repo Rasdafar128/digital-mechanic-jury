@@ -1,0 +1,49 @@
+:root { color-scheme: light; --ink:#182923; --muted:#52645c; --line:#d6ddd6; --accent:#355943; --page:#f4f5f1; }
+* { box-sizing:border-box }
+body { margin:0; background:var(--page); color:var(--ink); font:16px/1.5 "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+a { color:inherit; text-underline-offset:4px }
+header { background:#172a24; color:white }
+.shell { width:min(1180px,calc(100% - 48px)); margin:auto }
+.nav { min-height:58px; display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:.9rem; font-weight:600 }
+.nav a { text-decoration:none; padding:8px 0 }
+.nav a:hover { text-decoration:underline }
+main { padding:clamp(26px,5vw,62px) 0 }
+h1,h2,p,dl { margin:0 }
+h1 { font-size:clamp(2.2rem,6vw,4.6rem); line-height:1.05; letter-spacing:-.055em }
+.intro { margin:18px 0; color:var(--muted); max-width:760px; font-size:1.08rem }
+.tag { color:var(--accent); font-size:.86rem; font-weight:650; margin-top:24px }
+.results { margin:10px 0 24px; display:grid; grid-template-columns:1.15fr 1fr 1fr; gap:12px }
+.results article,.panel { border:1px solid var(--line); border-radius:14px; background:#fff; padding:clamp(16px,2.2vw,29px) }
+.results article { min-width:0 }
+.results article.focus { background:#203b34; color:white }
+.results h2 { font-size:.92rem; font-weight:550 }
+.results strong { display:block; margin:10px 0 4px; font-size:clamp(1.65rem,3.3vw,2.7rem); letter-spacing:-.045em; line-height:1.1; overflow-wrap:anywhere; font-variant-numeric:tabular-nums }
+.results p { font-size:.82rem; color:var(--muted) }
+.focus p { color:#d7ee91 }
+.layout { display:grid; grid-template-columns:1.32fr 1fr; gap:16px; align-items:start }
+.panel h2 { font-size:1.25rem; letter-spacing:-.025em }
+.line { display:flex; justify-content:space-between; align-items:center; gap:8px }
+button { font:inherit; font-size:.82rem; background:#f0f5f3; color:var(--accent); border:1px solid var(--line); padding:8px 12px; border-radius:6px; cursor:pointer }
+fieldset { padding:0; margin:24px 0 0; border:0; min-width:0 }
+legend { width:100%; margin-bottom:12px; padding:0 0 6px; color:var(--accent); font-weight:650; border-bottom:1px solid var(--line) }
+.fields { display:grid; grid-template-columns:1fr 1fr; gap:16px }
+label { display:flex; flex-direction:column; justify-content:space-between; gap:5px; min-width:0; font-size:.86rem; font-weight:550 }
+.inputrow { display:flex; border:1px solid #aebfbb; background:#fff; border-radius:6px; align-items:center; overflow:hidden }
+.inputrow:focus-within { outline:2px solid var(--accent); outline-offset:2px }
+input { width:100%; min-width:0; padding:9px 7px; border:0; background:transparent; font:inherit; font-weight:600; color:var(--ink); font-size:1rem; }
+input:focus { outline:none }
+.unit { padding-right:8px; color:#50656b; font-weight:400; white-space:nowrap; font-size:.72rem }
+[aria-invalid="true"] { background:#fff0e7 }
+#error { color:#a33815; font-size:.86rem; margin-top:12px }
+aside { display:grid; gap:16px }
+dl { margin-top:12px }
+dl div { padding:11px 0; border-bottom:1px solid var(--line); display:flex; align-items:baseline; justify-content:space-between; gap:9px }
+dl div:last-child { border-bottom:0; padding-bottom:0 }
+dt { color:var(--muted); font-size:.91rem }
+dd { margin:0; font-weight:650; text-align:right; font-variant-numeric:tabular-nums }
+summary { font-weight:650; cursor:pointer }
+details p { margin-top:12px; color:var(--muted); font-size:.92rem }
+@media (max-width:760px) { .shell{width:calc(100% - 28px)} .layout{grid-template-columns:1fr} .results{gap:6px} .results article{padding:12px}.results strong{font-size:1.55rem} }
+@media (max-width:540px) { .results{grid-template-columns:1fr 1fr} .results article.focus{grid-column:1/-1} .fields{column-gap:8px} .nav{font-size:.77rem} .unit{font-size:.65rem} }
+@media (max-width:380px) { .fields{grid-template-columns:1fr} }
+@media (prefers-reduced-motion:no-preference) { .results{animation:enter .35s ease-out} @keyframes enter {from{opacity:.4;transform:translateY(5px)} to{opacity:1;transform:none}} }

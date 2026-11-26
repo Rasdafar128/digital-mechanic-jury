@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#162322">
+  <title>Цифровой механик · Диагностика ДВС</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">К содержанию</a>
+<aside class="rail">
+  <div class="identity"><span class="brandmark" aria-hidden="true"><i></i><b></b></span><span>Цифровой<br><strong>механик</strong></span></div>
+  <div class="navlabel">Рабочее место</div>
+  <nav aria-label="Рабочее место">
+    <button data-nav="overview" aria-current="page"><span class="navicon" aria-hidden="true">◫</span>Диагностика</button>
+    <button data-nav="sources"><span class="navicon bookicon" aria-hidden="true">▤</span>Руководства</button>
+    <button data-nav="chat"><span class="navicon" aria-hidden="true">◌</span>Диалог</button>
+    <button data-nav="ticket"><span class="navicon" aria-hidden="true">▧</span>Заявка ТОиР</button>
+    <a href="/economics/"><span class="navicon" aria-hidden="true">▥</span>Экономика</a>
+  </nav>
+  <a class="demo-nav" href="/demo/"><span aria-hidden="true">▷</span> Смотреть демо</a>
+  <div class="rail-footer"><span class="small-symbol" aria-hidden="true">⌁</span><span>Диагностика ДВС<br><small>Коммерческий транспорт</small></span></div>
+</aside>
+<div class="workspace">
+  <header class="topbar"><span class="breadcrumb">Рабочее место <i>/</i> <b id="crumb">Диагностика</b></span><button id="new-report" class="btn neutral"><span aria-hidden="true">＋</span> Новый отчёт</button></header>
+  <main id="main" tabindex="-1">
+    <div id="notice" role="status" aria-live="polite"></div>
+    <div id="view"><h1>Диагностика двигателя</h1><p>Открываем отчёт…</p></div>
+  </main>
+</div>
+
+<dialog id="import-dialog" aria-labelledby="import-title">
+  <div class="modal-head"><h2 id="import-title">Новый отчёт ML</h2><button class="close" data-close aria-label="Закрыть">×</button></div>
+  <p class="intro">Загрузите результат проверки двигателя или вставьте JSON.</p>
+  <form id="import-form">
+    <label class="fieldlabel" for="report-file">Файл отчёта</label><input type="file" id="report-file" accept=".json,application/json">
+    <label class="fieldlabel" for="report-json">Данные проверки</label><textarea id="report-json" class="code" required rows="6" spellcheck="false" placeholder='{"model": "...", "findings": [...]}'></textarea>
+    <details><summary>Приложить страницы руководства</summary>
+      <label class="fieldlabel" for="pages-file">JSON со страницами для этого разбора</label>
+      <input id="pages-file" type="file" accept=".json,application/json">
+      <p class="hint">Массив объектов с полями source, page, model, title, text. Укажите название документа, номер страницы и точную модель двигателя.</p>
+    </details>
+    <p id="import-error" class="error" role="alert"></p>
+    <div class="formfoot"><button type="button" id="load-demo" class="btn ghost">Учебный пример</button><button class="btn primary" type="submit">Разобрать отчёт <span aria-hidden="true">→</span></button></div>
+  </form>
+</dialog>
+
+<dialog id="detail-dialog" aria-labelledby="detail-title">
+  <div class="modal-head"><h2 id="detail-title"></h2><button class="close" data-close aria-label="Закрыть">×</button></div>
+  <div id="detail-content"></div>
+</dialog>
+</body>
+</html>
