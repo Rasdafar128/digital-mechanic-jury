@@ -25,6 +25,23 @@ class MockVerdict(unittest.TestCase):
         other = question.replace("впускного клапана", "впускного клапана на ЗМЗ-5234.10")
         self.assertEqual(engine.answer(self.report, self.pages, other)["sources"], [])
 
+    def test_release_and_supplier_questions_have_different_next_steps(self):
+        for question, expected in (
+            ("Можно выпускать машину в рейс с таким стуком?", engine.RELEASE_DECISION),
+            ("Можно ли выпустить машину с таким стуком на линию?", engine.RELEASE_DECISION),
+            ("Сколько сейчас стоит комплект клапанов у поставщика?", engine.SUPPLIER_LOOKUP),
+            ("Есть ли на складе комплект клапанов?", engine.SUPPLIER_LOOKUP),
+        ):
+            with self.subTest(question=question):
+                reply = engine.answer(self.report, self.pages, question)
+                self.assertEqual(reply, {"text": expected, "mode": "abstain", "sources": []})
+                for language in ("tg", "uz", "hi"):
+                    self.assertEqual(engine.localize_answer(reply, language)["translation"]["status"], "translated")
+        failed = dict(self.report, status="check_failed")
+        self.assertEqual(engine.answer(failed, self.pages, "Можно ли выехать в рейс?")["text"], engine.REPEAT)
+        self.assertFalse(engine.RELEASE_REQUEST.search("Какой зазор можно проверить перед тем, как выпустить машину на линию?"))
+        self.assertFalse(engine.PRICE_OR_STOCK.search("Какая цена деления манометра со склада?"))
+
     def test_model_designations_in_mechanic_questions(self):
         models = {
             "ЯМЗ-236М2": (("ЯМЗ‑236М2", "YaMZ-236M2", "236М2"), (31, 276)),

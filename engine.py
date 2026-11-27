@@ -6,7 +6,8 @@ import re
 from pathlib import Path
 from urllib import parse
 
-from mechanic_languages import CLARIFY_GAP, CLARIFY_TORQUE, MISSING, localize, localize_answer, normalized_question
+from mechanic_languages import (CLARIFY_GAP, CLARIFY_TORQUE, MISSING, RELEASE_DECISION,
+                               SUPPLIER_LOOKUP, localize, localize_answer, normalized_question)
 import model_client
 
 ROOT = Path(__file__).resolve().parent
@@ -359,6 +360,14 @@ def _collect(pages, kind, terms):
 REPEAT = "Повторите запись двигателя и запустите проверку снова."
 CONTINUE = "Продолжайте эксплуатацию в штатном режиме."
 DEFER = "Данных для решения о перегоне своим ходом недостаточно. Передайте автомобиль механику для дефектовки."
+RELEASE_REQUEST = re.compile(
+    r"\b(?:можно|можем|безопасно|разрешено|допустимо)\s+(?:ли\s+)?(?:уже\s+)?"
+    r"(?:выпустить|выпускать|отправить|отправлять|пустить|пускать|выехать|выезжать|ехать)\b"
+    r"[^?!.;\n]{0,64}\b(?:в\s+рейс|на\s+линию)\b", re.I)
+SUPPLIER = re.compile(r"\b(?:поставщик\w*|склад[аеуы]?|магазин[аеуы]?|прайс\w*)\b", re.I)
+PRICE_OR_STOCK = re.compile(r"\b(?:сколько\s+(?:сейчас\s+)?сто(?:ит|ят)|стоимость|цен[ауые](?!\s+деления)|"
+                            r"в\s+наличии|есть\s+ли\s+(?:на\s+складе|у\s+поставщика|в\s+магазине)|"
+                            r"наличие|остат(?:ок|ки))\b", re.I)
 DIAGNOSIS_KEYS = {"diagnosis", "диагноз", "готовый диагноз", "заключение", "diagnostic_conclusion", "anomaly_title", "fault_label"}
 
 
@@ -753,11 +762,15 @@ def answer(report, pages, question, history=None, calls=None):
         return {"text": REPEAT, "sources": [], "mode": "report"}
     if re.search(r"своим ходом|перегнать|перегон|доехать|продолжать движение|ехать до базы", question, re.I):
         return {"text": DEFER, "sources": [], "mode": "abstain"}
+    if RELEASE_REQUEST.search(question):
+        return {"text": RELEASE_DECISION, "sources": [], "mode": "abstain"}
     # Compare the complete designation, including a suffix such as М2, before
     # tokenizing a question. Models from different families can share vocabulary.
     question = _scope_question(question, model)
     if question is None:
         return {"text": NO_ANSWER, "sources": [], "mode": "abstain"}
+    if _mock_status(report) and SUPPLIER.search(question) and PRICE_OR_STOCK.search(question):
+        return {"text": SUPPLIER_LOOKUP, "sources": [], "mode": "abstain"}
     # A manual designation followed by РЭ or РК identifies a document.
     part_query = re.sub(r"\b\d{3,6}\.\d{7}\s+(?:РЭ|РК)\b", " ", question, flags=re.I)
     catalog_numbers = _catalog_numbers(part_query)

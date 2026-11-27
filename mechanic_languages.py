@@ -9,10 +9,20 @@ COLD = "Впуск: 0,30–0,40 мм. Выпуск: 0,40–0,50 мм. Для р�
 MISSING = "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации."
 CLARIFY_GAP = "Уточните узел и детали, между которыми измеряете зазор. Это поможет выбрать норматив из руководства."
 CLARIFY_TORQUE = "Какой крепёж затягиваете и в каком узле? У разных соединений одного двигателя разные моменты затяжки."
+RELEASE_DECISION = "Одной акустической проверки недостаточно для выпуска машины на линию. Решение принимает механик после осмотра."
+SUPPLIER_LOOKUP = "Цену и наличие детали уточните у поставщика. Для запроса укажите модель двигателя и каталожный номер детали."
 
 # Values are Tajik, Uzbek (Latin) and Hindi, in that order. All numeric values and
 # equipment designations remain unchanged. Keys are the exact authored source text.
 PHRASES = {
+    RELEASE_DECISION: (
+        "Барои ба хатсайр баровардани мошин танҳо санҷиши садои муҳаррик кофӣ нест. Механик пас аз муоина қарор қабул мекунад.",
+        "Mashinani yo‘lga chiqarish uchun dvigatel tovushini tekshirishning o‘zi yetarli emas. Qarorni mexanik ko‘rikdan keyin qabul qiladi.",
+        "वाहन को रूट पर भेजने का निर्णय केवल इंजन की आवाज़ की जाँच से नहीं लिया जा सकता। निरीक्षण के बाद मैकेनिक निर्णय लेता है।"),
+    SUPPLIER_LOOKUP: (
+        "Нарх ва мавҷудияти қисмро аз таъминкунанда пурсед. Модели муҳаррик ва рақами каталогии қисмро нишон диҳед.",
+        "Detalning narxi va mavjudligini yetkazib beruvchidan so‘rang. Dvigatel modeli va detalning katalog raqamini ko‘rsating.",
+        "पुर्ज़े की कीमत और उपलब्धता आपूर्तिकर्ता से पूछें। इंजन का मॉडल और पुर्ज़े का कैटलॉग नंबर बताएं।"),
     CLARIFY_TORQUE: (
         "Кадом пайвасткунакро дар кадом гиреҳ маҳкам мекунед? Пайвастҳои гуногуни як муҳаррик моментҳои гуногуни маҳкамкунӣ доранд.",
         "Qaysi uzelda qaysi mahkamlagichni tortyapsiz? Bitta dvigatelning turli birikmalari uchun tortish momentlari har xil.",
