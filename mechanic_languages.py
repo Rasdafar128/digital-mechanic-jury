@@ -152,9 +152,12 @@ def normalized_question(question):
         question = re.sub(r"\bмасл[её]нк(?:а|и|у)\b", "лампа давления масла", question, flags=re.I)
     # Manuals label torque tables «момент затяжки»; mechanics often ask using a verb.
     # Keep the component and engine designation so unrelated fasteners still abstain.
+    modal = r"(?:(?:надо|нужно|следует)\s+)?"
+    tighten = r"(?:затянуть|затягивать|затягивают)"
     torque = re.match(
-        r"^(?:а\s+)?(?:(?:подскажи(?:те)?|скажи(?:те)?)[,\s]+)?(?:(?:с\s+)?каким\s+моментом|до\s+какого\s+момента)"
-        r"\s+(?:(?:надо|нужно|следует)\s+)?(?:тянуть|затянуть|затягивать|затягивают)(?:\s+(.+))?$",
+        r"^(?:а\s+)?(?:(?:подскажи(?:те)?|скажи(?:те)?)[,\s]+)?"
+        rf"(?:(?:(?:с\s+)?каким\s+моментом|до\s+какого\s+момента)\s+{modal}(?:тянуть|{tighten})"
+        rf"|(?:с\s+)?каким\s+усилием\s+{modal}{tighten})(?:\s+(.+))?$",
         question.strip().rstrip("?!."), re.I,
     )
     if torque:

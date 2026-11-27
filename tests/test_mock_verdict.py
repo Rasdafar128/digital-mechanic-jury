@@ -51,6 +51,10 @@ class MockVerdict(unittest.TestCase):
         answer = engine.answer(report, self.pages, question, [previous])
         self.assertEqual([(p["doc_id"], p["pdf_page"]) for p in answer["sources"]], [("ymz536-rk", 416)])
         self.assertIn("50–55 Н·м", answer["text"])
+        phrasing = "С каким усилием затянуть контргайку регулировочного винта клапана на ЯМЗ‑536?"
+        self.assertEqual(engine.answer(report, self.pages, phrasing), answer)
+        pull = "С каким усилием тянуть ремень генератора?"
+        self.assertEqual(engine.normalized_question(pull), pull)
         for other in (question.replace("гайки ", ""), question.replace("винта", "винта ТНВД"),
                       question.replace("винта", "винта для ЯМЗ-236М2")):
             with self.subTest(question=other):
