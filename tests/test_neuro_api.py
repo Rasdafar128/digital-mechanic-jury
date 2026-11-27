@@ -86,7 +86,7 @@ class Contract(unittest.TestCase):
             ticket = {"ticket_id": "TKT-1234", "status": "created"}
             with patch.object(api, "_post", return_value=ticket) as call:
                 self.assertEqual(api.submit(SAMPLE), ticket)
-                call.assert_called_once_with("http://toir:8002/tickets", SAMPLE, 201)
+                call.assert_called_once_with("http://toir:8002/tickets", SAMPLE, 201, ticket=True)
             with patch.object(api, "_post", side_effect=api.NeuroError(502, "offline")):
                 with self.assertRaises(api.NeuroError):
                     api.submit(SAMPLE)

@@ -1,6 +1,7 @@
 """Exercise duplicate clicks and lost acknowledgments on the normal delivery endpoint."""
 import json
 import os
+import socket
 import tempfile
 import threading
 import unittest
@@ -97,6 +98,80 @@ class DeliveryRecovery(unittest.TestCase):
 
     def test_lost_receipt_keeps_pending_and_skips_resubmission(self):
         self.exercise(truncate=True)
+
+    def test_refused_connection_retries_same_packet_after_receiver_starts(self):
+        captured = []
+
+        class Receiver(BaseHTTPRequestHandler):
+            def do_POST(self):
+                captured.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+                self.send_response(201)
+                self.end_headers()
+                self.wfile.write(b'{"ticket_id":"TKT-0042","status":"created"}')
+
+            def log_message(self, *args):
+                pass
+
+        with socket.socket() as unused:
+            unused.bind(("127.0.0.1", 0))
+            address = unused.getsockname()
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
+            "DATA_DIR": directory, "TOIR_API_BASE_URL": f"http://127.0.0.1:{address[1]}",
+            "ML_API_BASE_URL": "", "MOCK_ML_URL": "", "MODEL_BASE_URL": "",
+        }):
+            owner = "b" * 48
+            def call(method, path, payload=None):
+                status, response, _ = dispatch(method, path, payload or {}, owner)
+                self.assertIn(status, (200, 201, 202), response)
+                return response
+
+            case = call("POST", "/api/diagnose", {"vehicle_id": "M333YK47", "session_id": "S-0005"})
+            path = "/api/cases/" + case["id"]
+            ticket_id = call("POST", path + "/draft")["ticket"]["id"]
+            ticket = call("POST", path + "/confirm", {"ticket_id": ticket_id, "urgency": "low",
+                                                       "acknowledge_warning": True})["ticket"]
+            first = call("POST", path + "/deliver")["delivery"]
+            self.assertEqual((first["status"], first["receipt_id"]), ("not_sent", None))
+            self.assertEqual(call("GET", path + "/ticket.json")["delivery"], first)
+            self.assertIn("повторная передача", call("GET", path + "/history")["cases"][0]["ticket_state_label"])
+
+            with ThreadingHTTPServer(address, Receiver) as receiver:
+                thread = threading.Thread(target=receiver.serve_forever, kwargs={"poll_interval": .02}, daemon=True)
+                thread.start()
+                try:
+                    receipt = call("POST", path + "/deliver")["delivery"]
+                    self.assertEqual(receipt["receipt_id"], "TKT-0042")
+                    self.assertEqual(call("POST", path + "/deliver")["delivery"], receipt)
+                finally:
+                    receiver.shutdown()
+                    thread.join(2)
+            self.assertEqual(captured, [ticket["toir_payload"]])
+            self.assertEqual(call("GET", path + "/ticket.json")["id"], ticket_id)
+
+    def test_redirect_after_post_is_ambiguous_even_when_next_host_is_offline(self):
+        received = []
+        class RedirectingReceiver(BaseHTTPRequestHandler):
+            def do_POST(self):
+                received.append(self.rfile.read(int(self.headers["Content-Length"])))
+                self.send_response(302)
+                self.send_header("Location", "http://127.0.0.1:1/unavailable")
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        with ThreadingHTTPServer(("127.0.0.1", 0), RedirectingReceiver) as receiver:
+            thread = threading.Thread(target=receiver.serve_forever, kwargs={"poll_interval": .02}, daemon=True)
+            thread.start()
+            try:
+                with self.assertRaises(neuro_api.NeuroError) as raised:
+                    neuro_api._post(f"http://127.0.0.1:{receiver.server_port}/tickets", {}, 201, ticket=True)
+                self.assertNotIsInstance(raised.exception, neuro_api.TicketNotSent)
+                self.assertIn("302", str(raised.exception))
+                self.assertEqual(len(received), 1)
+            finally:
+                receiver.shutdown()
+                thread.join(2)
 
     def test_old_draft_is_reviewed_and_unverified_confirmed_work_cannot_be_sent(self):
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {

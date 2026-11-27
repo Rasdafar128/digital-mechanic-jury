@@ -63,3 +63,19 @@ class ManualInstall(unittest.TestCase):
                 self.assertIn(320, [p["pdf_page"] for p in results])
                 self.assertTrue(all(p["url"] == "/manuals/ymz536-rk.pdf#page=320" for p in results))
                 self.assertEqual(corpus.search("ЯМЗ-536", question="радиостанция"), [])
+
+    def test_offline_reference_never_links_back_to_the_external_full_pdf(self):
+        import json
+        import engine
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {"MANUALS_DIR": temp}):
+            page = {"doc_id": "ymz536-re", "pdf_page": 173, "page": 172, "model": "ЯМЗ-536",
+                    "source": "Учебная ссылка", "title": "Зазор клапана", "text": "Учебная проверка щупом.",
+                    "url": "https://din76.ru/full-reference.pdf#page=173", "facts": [{"kind": "norm", "text": "Учебный допуск."}]}
+            (Path(temp) / "reference_pages.json").write_text(json.dumps([page]), encoding="utf-8")
+            pages = engine.demo_pages()
+            self.assertEqual(pages[0]["url"], "/manuals/ymz536-re.pdf#page=173")
+            steps = engine.localize({"sources": pages, "actions": []}, "ru")["steps"]
+            cited = [step for step in steps if step["sources"]]
+            self.assertEqual(cited[0]["source_indices"], [1])
+            self.assertEqual(cited[0]["sources"][0]["url"], pages[0]["url"])
+            self.assertNotIn("din76", str(steps))

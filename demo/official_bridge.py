@@ -26,7 +26,7 @@ class Response(io.BytesIO):
         self.status = res.status_code
 
 
-def post(req, timeout=None):
+def post(req, *, timeout, ticket):
     url = urlsplit(req.full_url)
     result = clients[url.netloc].request(req.get_method(),url.path,json=json.loads(req.data))
     if result.status_code >= 400:
@@ -36,5 +36,5 @@ def post(req, timeout=None):
 
 with TestClient(ml) as ml_client, TestClient(toir) as toir_client:
     clients = {'ml.test':ml_client,'toir.test':toir_client}
-    with patch('urllib.request.urlopen',side_effect=post):
+    with patch('neuro_api._open_service',side_effect=post):
         runpy.run_path(str(root/'tools/browser_bridge.py'),run_name='__main__')

@@ -6,8 +6,8 @@ import re
 from pathlib import Path
 from urllib import parse
 
-from mechanic_languages import (CLARIFY_GAP, CLARIFY_TORQUE, MISSING, RELEASE_DECISION,
-                               SUPPLIER_LOOKUP, localize, localize_answer, normalized_question)
+from mechanic_languages import (CLARIFY_GAP, CLARIFY_TORQUE, FIELD_CHECK, MISSING, RELEASE_DECISION,
+                               SHIFT_DECISION, SUPPLIER_LOOKUP, TOW_DECISION, localize, localize_answer, normalized_question)
 import model_client
 
 ROOT = Path(__file__).resolve().parent
@@ -15,7 +15,7 @@ MODEL_KEYS = ("engine_model", "engineModel", "модель_двигателя", 
 READING_KEYS = {"readings", "measurements", "metrics", "parameters", "observations", "результаты", "показания", "измерения"}
 WARNING = {"warning", "anomaly", "abnormal", "critical", "alert", "fault", "detected", "high", "low", "отклонение", "аномалия", "критический", "повышен", "понижен"}
 NORMAL = {"normal", "ok", "good", "nominal", "норма", "нормально"}
-NO_ANSWER = MISSING + "\n\nПередайте автомобиль механику для дефектовки."
+NO_ANSWER = MISSING + "\n\n" + FIELD_CHECK
 KINDS = {"cause", "risk", "action", "norm"}
 STOP = set("что это есть или при как для по над чем кто из на от его она оно эта это этот еще уже мне мой пожалуйста можно нужно выше ниже каков какой каковы какие почему тогда нужно этом этом этой если что-то указаны покажи найди скажи двигателя двигатель двигателю руководстве руководство какой какие какая проверить проверять проверка проверки причина причины возможные неисправность делать риск рискованно риски дальше странице страницу норматив нормы норма узнать уточни поясни чему равен равны равна".split())
 
@@ -360,7 +360,11 @@ def _collect(pages, kind, terms):
 
 REPEAT = "Повторите запись двигателя и запустите проверку снова."
 CONTINUE = "Продолжайте эксплуатацию в штатном режиме."
-DEFER = "Данных для решения о перегоне своим ходом недостаточно. Передайте автомобиль механику для дефектовки."
+DEFER = TOW_DECISION
+CONTINUE_REQUEST = re.compile(
+    r"\b(?:можно|можем|безопасно|разрешено|допустимо)\s+(?:ли\s+)?(?:машине\s+)?"
+    r"(?:продолж(?:ать|ить)\s+(?:работу|эксплуатацию|движение)|(?:до)?работать|ездить|ехать)\b"
+    r"[^?!.;\n]{0,60}\b(?:до\s+конца\s+смены|с\s+(?:таким\s+)?стуком|со\s+стуком)\b", re.I)
 RELEASE_REQUEST = re.compile(
     r"\b(?:можно|можем|безопасно|разрешено|допустимо)\s+(?:ли\s+)?(?:уже\s+)?"
     r"(?:выпустить|выпускать|отправить|отправлять|пустить|пускать|выехать|выезжать|ехать)\b"
@@ -757,6 +761,8 @@ CONDITION_TERMS = _tokens(
     "мерить измерять замерять выставлять прогревать остудить остужать поездки ожидания"
 )
 CLARIFY_CONDITIONS = "Уточните узел и операцию, для которых нужна температура двигателя или время после остановки."
+VALVE_COOLING_RULE = ("Согласованное с заказчиком правило для ЯМЗ-236М2 — регулируйте зазоры на холодном двигателе. "
+                      "По времени после остановки в руководствах есть противоречие. Одна выдержка в 15 минут не подтверждает охлаждение.")
 
 
 def _valve_conditions(report, model, question, history):
@@ -795,8 +801,8 @@ def _valve_conditions(report, model, question, history):
     if not pages:
         return None
     lines = [f"{fact['text']} [{i}]" for i, page in enumerate(pages, 1) for fact in page["facts"]]
-    if _key(model) == "ямз236м2" and {page["doc_id"] for page in pages} >= {"ymz236-re", "ymz236-rk"}:
-        lines.append("В указаниях РЭ и РК о времени после остановки есть противоречие. По согласованному с заказчиком правилу регулируйте зазоры на холодном двигателе. Выдержки по времени недостаточно для подтверждения охлаждения. Для конкретной модификации уточните порядок у производителя.")
+    if _key(model) == "ямз236м2" and {(page["doc_id"], page["pdf_page"]) for page in pages} == {("ymz236-re", 31), ("ymz236-rk", 276)}:
+        lines.append(VALVE_COOLING_RULE + " [1] [2]")
     return {"text": "\n\n".join(lines), "sources": pages, "mode": "retrieval"}
 
 
@@ -859,6 +865,8 @@ def answer(report, pages, question, history=None, calls=None, include_fulltext=T
         return {"text": DEFER, "sources": [], "mode": "abstain"}
     if RELEASE_REQUEST.search(question):
         return {"text": RELEASE_DECISION, "sources": [], "mode": "abstain"}
+    if CONTINUE_REQUEST.search(question):
+        return {"text": SHIFT_DECISION, "sources": [], "mode": "abstain"}
     # Compare the complete designation, including a suffix such as М2, before
     # tokenizing a question. Models from different families can share vocabulary.
     question = _scope_question(question, model)
@@ -919,6 +927,22 @@ def answer(report, pages, question, history=None, calls=None, include_fulltext=T
                 return {"text": "\n\n".join(lines), "sources": torque_pages, "mode": "retrieval"}
         return {"text": CLARIFY_TORQUE, "sources": [], "mode": "abstain"}
     official = bool(_mock_status(report))
+    if official and not catalog_numbers and intent == "norm" and {"момен", "затяж", "регул"} <= focus:
+        screw = _tokens("винт винта винте")
+        nut = _tokens("гайка гайки гайку контргайка")
+        valve = _tokens("коромысло клапаны клапанный механизм")
+        if (focus & nut and focus & screw and
+                focus <= screw | nut | valve | _tokens("момент затяжки регулировочного")):
+            fastener = _corpus_pages(model, fault_code="N07")
+            if fastener:
+                previous = _last_citations(history, model)
+                valve_context = (any(p.get("fault_code") in {"F01", "N04", "N07"} or
+                                     re.search("клапан|коромысл", p["title"], re.I) for p in previous)
+                                 if previous else report.get("anomaly_type") == "F01")
+                if not focus & valve and not valve_context:
+                    return {"text": CLARIFY_TORQUE, "sources": [], "mode": "abstain"}
+                page = fastener[0]
+                return {"text": page["facts"][0]["text"] + " [1]", "sources": [page], "mode": "retrieval"}
     fault_pages = []
     if official:
         diagnosis = _identifiers(report)[1]

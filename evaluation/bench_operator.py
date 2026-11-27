@@ -47,7 +47,7 @@ def run(repeats=20):
             for name, app in (("ml.local", ml), ("toir.local", toir))
         }
 
-        def transport(req, timeout=7):
+        def transport(req, *, timeout, ticket):
             response = apps[req.host].post(
                 req.selector,
                 content=req.data,
@@ -58,7 +58,7 @@ def run(repeats=20):
             return buffer
 
         stack.enter_context(
-            patch.object(neuro_api.request, "urlopen", side_effect=transport)
+            patch.object(neuro_api, "_open_service", side_effect=transport)
         )
         db = telegram_bot.state_db()
         stack.callback(db.close)

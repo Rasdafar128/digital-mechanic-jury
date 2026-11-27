@@ -5,6 +5,7 @@ import copy
 import json
 import os
 import re
+import socket
 import sqlite3
 from contextlib import closing
 from functools import lru_cache
@@ -37,6 +38,27 @@ class NeuroError(Exception):
         super().__init__(message)
 
 
+class TicketNotSent(NeuroError):
+    """The initial connection failed before the ticket POST could be sent."""
+
+
+class _NoTicketRedirect(request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        # The first receiver could already have accepted the POST.
+        return None
+
+
+def _open_service(req, *, timeout, ticket):
+    if not ticket:
+        return request.urlopen(req, timeout=timeout)
+    try:
+        return request.build_opener(_NoTicketRedirect).open(req, timeout=timeout)
+    except error.URLError as exc:
+        if isinstance(exc.reason, (ConnectionRefusedError, socket.gaierror)):
+            raise TicketNotSent(502, "Не удалось установить соединение с ТОиР.") from exc
+        raise
+
+
 @lru_cache(maxsize=2)
 def _fleet(path):
     with open(path, encoding="utf-8") as source:
@@ -65,11 +87,11 @@ def modes():
     }
 
 
-def _post(url, payload, expected):
+def _post(url, payload, expected, *, ticket=False):
     data = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode()
     req = request.Request(url, data=data, headers={"Content-Type": "application/json"})
     try:
-        with request.urlopen(req, timeout=7) as response:
+        with _open_service(req, timeout=7, ticket=ticket) as response:
             raw = response.read(LIMIT + 1)
             if response.status != expected or len(raw) > LIMIT:
                 raise NeuroError(502, "Внешний сервис вернул ответ вне контракта.")
@@ -78,6 +100,7 @@ def _post(url, payload, expected):
                 raise NeuroError(502, "Внешний сервис вернул неверный формат JSON.")
             return obj
     except error.HTTPError as exc:
+        exc.close()
         if exc.code in (404, 418, 422):
             raise NeuroError(exc.code, f"Сервис отклонил запрос ({exc.code}).") from exc
         raise NeuroError(502, f"Внешний сервис вернул HTTP {exc.code}.") from exc
@@ -204,7 +227,7 @@ def submit(ticket_payload):
     if not base:
         return _fixture_submit(ticket_payload)
     _validate_ticket(ticket_payload)
-    result = _post(base + "/tickets", ticket_payload, 201)
+    result = _post(base + "/tickets", ticket_payload, 201, ticket=True)
     if (
         result.get("status") != "created"
         or not isinstance(result.get("ticket_id"), str)

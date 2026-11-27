@@ -235,6 +235,8 @@ function mlReadings(ml) {
 }
 function diagnosticDecision(){
   const ml=recordML(), a=analysis(), status=statusOf(), failed=status==='check_failed', normal=status==='normal', mismatch=status==='model_mismatch';
+  if(a.repeat_required)return {title:'Повторите запись двигателя',label:'Нужна новая запись',tone:'invalid',
+    description:a.summary,action:list(a.actions)[0],status};
   const title=mismatch?'Сверьте результат с карточкой машины':failed?'Запишите двигатель повторно':normal?'Отклонений не обнаружено':ml.anomaly_title||a.diagnosis||'Результат проверки';
   const label=mismatch?'Расхождение данных':failed?'Сбой проверки':normal?'Норма':status==='anomaly'?'Отклонение':tagText[a.severity]||'Отчёт';
   const tone=(mismatch||failed)?'invalid':normal?'ok':status==='anomaly'?'caution':'neutral';
@@ -255,12 +257,15 @@ function overview(){
   const hasSteps=refs.length>0&&!['normal','check_failed','model_mismatch'].includes(decision.status);
   const next=hasSteps?btn('open-instruction',icon('list')+'Открыть инструкцию','primary'):
     fleet?btn('show-history',icon('history')+'Выбрать другую проверку','neutral'):'';
-  const actionHeading=decision.status==='normal'?'Рекомендация':decision.status==='check_failed'?'Как повторить проверку':'Следующий шаг';
+  const actionHeading=decision.status==='normal'?'Рекомендация':(decision.status==='check_failed'||a.repeat_required)?'Как повторить проверку':'Следующий шаг';
   const explanation=[['Возможные причины',a.causes],['Риски',a.risks],['Ограничения',a.limitations]]
     .filter(([,items])=>list(items).length).map(([name,items])=>bullets(name,items)).join('');
   const evidence=refs.length?'<section class="card evidence"><div class="cardhead"><h2>'+icon('book')+'Основания в руководстве</h2><span class="count">'+refs.length+'</span></div>'+
     refs.slice(0,3).map(sourceRow).join('')+(refs.length>3?btn('all-sources','Все страницы','text'):'')+'</section>':'';
-  const signals=mlReadings(['check_failed','model_mismatch'].includes(decision.status)?{signal_quality:ml.signal_quality}:ml);
+  const confidence=decision.status==='anomaly'&&Number.isFinite(ml.confidence)&&ml.confidence>=0&&ml.confidence<=1?
+    '<span class="case-confidence">Уверенность ML <strong>'+Math.round(ml.confidence*100)+'%</strong></span>':'';
+  const signals=mlReadings(['check_failed','model_mismatch'].includes(decision.status)?{signal_quality:ml.signal_quality}:
+    confidence?{...ml,confidence:null}:ml);
   const rows=list(a.findings);
   const readings=signals || (rows.length?'<div class="measurements"><table><thead><tr><th>Параметр</th><th>Значение</th><th>Ориентир</th><th>Оценка</th></tr></thead><tbody>'+rows.map(row=>'<tr><td>'+esc(row.label)+'</td><td>'+esc([fmt(row.value),row.unit].filter(Boolean).join(' '))+'</td><td>'+esc(fmt(row.reference)||'—')+'</td><td>'+badge(row.status)+'</td></tr>').join('')+'</tbody></table></div>':'');
   const monitor='<aside class="monitor"><div class="monitor-head">'+icon('chart')+'<h2>Динамика проверок</h2></div>'+
@@ -269,7 +274,7 @@ function overview(){
     (hasSteps&&fleet?'<button id="show-history" class="monitor-link">'+icon('history')+'История машины'+icon('angle')+'</button>':'')+'</aside>';
   return page+selectors()+'<div class="case-sheet"><section class="hero '+decision.tone+'">'+
     '<div class="case-top"><span class="decision-chip">'+icon(decision.tone==='ok'?'check':decision.tone==='caution'?'alert':'pulse')+esc(decision.label)+'</span>'+
-    (decision.status==='anomaly'&&ml.anomaly_type?'<span class="fault-code">'+esc(ml.anomaly_type)+'</span>':'')+'</div>'+
+    (decision.status==='anomaly'&&!a.repeat_required&&ml.anomaly_type?'<span class="fault-code">'+esc(ml.anomaly_type)+'</span>':'')+confidence+'</div>'+
     '<h2>'+esc(decision.title)+'</h2><p class="hero-verdict">'+esc(decision.description||'Описание отсутствует.')+'</p>'+
     qualityWarning()+'<div class="case-meta">'+icon('truck')+metadata.map(item=>'<span>'+item+'</span>').join('')+'</div>'+
     '<div class="next-step"><div class="next-caption">'+icon('list')+'<h3>'+actionHeading+'</h3></div><p>'+annotated(decision.action)+'</p>'+
@@ -284,8 +289,9 @@ function sourceView(){
   const sources=list(analysis().sources);
   return viewTitle('Руководства',analysis().model)+'<div class="docgrid">'+(sources.length?sources.map((s,i)=>'<article class="card"><span class="pagechip">'+esc(pageName(s))+'</span><h2>'+esc(s.title || s.source)+'</h2><p class="small">'+esc(s.source)+' · '+esc(s.model || analysis().model)+'</p><p>'+esc((s.text||'').slice(0,175))+((s.text||'').length>175?'…':'')+'</p><button data-source="'+i+'" class="btn neutral">Открыть страницу</button></article>').join(''):'<article class="card"><h2>Страницы не найдены</h2><p>Для поиска по своей документации загрузите отчёт вместе со страницами руководства.</p>'+btn('add-report','Загрузить отчёт','neutral')+'</article>')+'</div>';
 }
-function showDetail(title,html){
+function showDetail(title,html,layout=''){
   $('#detail-title').textContent=title;
+  $('#detail-content').className=layout;
   $('#detail-content').innerHTML=html;
   $('#detail-dialog').showModal();
   $('#detail-content').scrollTop=0;
@@ -444,6 +450,7 @@ function renderDelivery(ticket,delivery){
   }
   const pending=delivery?.status==='pending';
   if(!pending&&analysis().ticket_block_reason)return '<div class="delivery"><h3>Передача недоступна</h3><p>'+esc(analysis().ticket_block_reason)+'</p></div>';
+  if(delivery?.status==='not_sent')return '<div class="delivery"><h3>Заявка сохранена</h3><p>'+esc(delivery.message||'Сервис ТОиР не принял соединение. Повторите передачу.')+'</p>'+btn('deliver-ticket','Повторить передачу','primary')+'</div>';
   if(delivery?.status==='rejected')return '<div class="delivery"><h3>Система отклонила заявку</h3><p>'+esc(delivery.message||'Уточните поля заявки.')+'</p>'+btn('deliver-ticket','Повторить передачу','neutral')+'</div>';
   return '<div class="delivery"><h3>Передача в ТОиР</h3><p class="small">'+(pending?esc(delivery.message||'Ожидаем квитанцию от ТОиР.'):'После передачи здесь появятся система-получатель и квитанция.')+'</p>'+btn('deliver-ticket',pending?'Обновить статус':'Передать в ТОиР','primary')+'</div>';
 }
@@ -695,7 +702,8 @@ function openInstruction(){
   const footer=eligible?'<div class="instruction-footer"><p id="instruction-ticket-error" role="alert"></p>'+
     (ticket?btn('instruction-open-ticket',icon('ticket')+'Открыть заявку','primary'):
       btn('instruction-prepare-ticket',icon('ticket')+'Подготовить черновик заявки','primary'))+'</div>':'';
-  showDetail('Инструкция механику',languageSelect('instruction-language','Язык инструкции')+'<div id="instruction-body" aria-live="polite"></div>'+footer);
+  showDetail('Инструкция механику','<div class="instruction-scroll">'+languageSelect('instruction-language','Язык инструкции')+
+    '<div id="instruction-body" aria-live="polite"></div></div>'+footer,'instruction-layout');
   loadInstruction();
 }
 async function loadInstruction(){
@@ -706,15 +714,21 @@ async function loadInstruction(){
     const result=await api('/api/cases/'+encodeURIComponent(record.id)+'/instruction',{language});
     if(sequence!==instructionSequence || current()!==record || !body.isConnected)return;
     const steps=list(result.steps).map(step=>{
-      const sourceLine=list(step.sources).map(source=>{
+      const refs=list(step.sources);
+      const numbers=refs.map((source,i)=>step.source_indices?.[i]||list(analysis().sources).findIndex(item=>
+        item?.source===source?.source && item?.pdf_page===source?.pdf_page)+1);
+      const prose=text=>esc(String(text||'').replace(/\s*\[(\d+)\]/g,(token,n)=>numbers.includes(Number(n))?'':token));
+      const sourceLine=refs.map((source,i)=>{
         if(typeof source!=='object')return '<small>'+esc(source)+'</small>';
         const url=scopedDocumentURL(source.url || source.source_url,record.id);
-        const title=esc(source.source)+' · '+esc(pageName(source));
-        return url?'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+title+' '+icon('open')+'</a>':'<span>'+title+'</span>';
+        const number=numbers[i]?'<b>['+esc(numbers[i])+']</b> ':'';
+        const title=number+esc(source.source)+' · '+esc(pageName(source));
+        return url?'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+title+' '+icon('open')+'</a>':
+          '<details><summary>'+title+'</summary><p>'+esc(source.text)+'</p></details>';
       }).join('');
       const lang=step.translated?language:'ru';
-      const original=step.translated && step.original && step.original!==step.text?'<div class="original"><small>Русский оригинал</small><p lang="ru">'+esc(step.original)+'</p></div>':'';
-      return '<li><p lang="'+lang+'">'+esc(step.text)+'</p>'+original+'<div class="instruction-refs">'+sourceLine+'</div></li>';
+      const original=step.translated && step.original && step.original!==step.text?'<div class="original"><small>Русский оригинал</small><p lang="ru">'+prose(step.original)+'</p></div>':'';
+      return '<li><p lang="'+lang+'">'+prose(step.text)+'</p>'+original+'<div class="instruction-refs">'+sourceLine+'</div></li>';
     }).join('');
     const status=language==='ru'?'':({translated:'Перевод с русского',partial:'Часть шагов доступна на русском',original:'Для этих шагов доступен русский оригинал'}[result.status]||'');
     body.innerHTML=(status?'<p class="small spaced">'+status+'</p>':'')+(steps?'<ol class="steps">'+steps+'</ol>':'<p class="small spaced">В руководстве нет подтверждённых шагов для этой проверки.</p>');

@@ -40,6 +40,7 @@ TOPICS = {
   "N04": "клапанный зазор регулировка проверка холодный горячий двигатель температура после остановки",
   "N05": "сопоставление рабочего давления масла",
   "N06": "сопоставление момента затяжки при сборке",
+  "N07": "момент затяжки контргайки регулировочного винта коромысла клапанов",
 }
 
 
@@ -197,7 +198,7 @@ def search(model, fault_code=None, question='', limit=4, include_fulltext=True):
             continue
         code = p['fault_code']
         if fault_code and code != fault_code: continue
-        if code in {'N04', 'N05', 'N06'} and not fault_code:
+        if code in {'N04', 'N05', 'N06', 'N07'} and not fault_code:
             # Conditions and paired references are explicitly requested by the domain layer.
             continue
         if code == 'N03' and not fault_code:

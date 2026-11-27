@@ -109,6 +109,8 @@ async function record() {
     await page.locator('.steps li').first().waitFor();
     await mark('Порядок проверки','Механик открывает инструкцию и готовит по ней черновик заявки.',3,page.locator('#detail-dialog'));
     await pause(1700);
+    await page.locator('#instruction-body .steps li').last().scrollIntoViewIfNeeded();
+    await pause(1000);
     await click(page.locator('#instruction-prepare-ticket'));
     const urgency=page.locator('#ticket-urgency');
     await urgency.scrollIntoViewIfNeeded();

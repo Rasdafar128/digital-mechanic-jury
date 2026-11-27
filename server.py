@@ -207,7 +207,7 @@ def vehicle_history(db, owner, asset):
         t = json.loads(res["ticket"] or "{}")
         receipt = order_delivery.read_delivery(db, res["id"]) or {}
         state = {"delivered": "зарегистрирована в ТОиР", "rejected": "ТОиР отклонила заявку",
-                 "pending": "ожидает сверки с ТОиР"}.get(receipt.get("status"))
+                 "not_sent": "сохранена, требуется повторная передача", "pending": "ожидает сверки с ТОиР"}.get(receipt.get("status"))
         state = state or {"confirmed": "подтверждена механиком", "draft": "черновик"}.get(t.get("status"))
         previous.append({"id": res["id"], "created_at": res["created"], "summary": case_analysis(res)["summary"],
                          "session_id": r.get("session_id"), "ticket_id": t.get("id"),

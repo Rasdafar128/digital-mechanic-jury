@@ -100,6 +100,8 @@ def timing(rows):
 PASS = {"grounded_answer", "justified_abstention", "repeat_recording"}
 OUTCOMES = ("grounded_answer", "justified_abstention", "repeat_recording", "missed_answer", "unsupported_answer",
             "incorrect_source", "incorrect_fact", "unsupported_claim", "incorrect_response")
+APPROVED_COOLING_RULE = ("Согласованное с заказчиком правило для ЯМЗ-236М2 — регулируйте зазоры на холодном двигателе. "
+                         "По времени после остановки в руководствах есть противоречие. Одна выдержка в 15 минут не подтверждает охлаждение.")
 
 
 def grade(case, model, answer, through_api=False):
@@ -123,16 +125,25 @@ def grade(case, model, answer, through_api=False):
     expected_pages = [(case.manual, case.pdf_page, case.facts), *case.other_pages]
     if len(pages) != len(expected_pages):
         return "incorrect_source"
+    cooling_comparison = (model == "ЯМЗ-236М2" and
+                          {(p.get("doc_id"), p.get("pdf_page")) for p in pages} == {("ymz236-re", 31), ("ymz236-rk", 276)}
+                          and {(m, n) for m, n, _ in expected_pages} == {("236-3902150-Б", 31), ("236.01.01", 276)})
+    has_cooling_rule = False
     # Each claim must identify its source. Source order can vary.
     passages = {i: [] for i in range(1, len(pages) + 1)}
     for paragraph in re.split(r"\n\s*\n", text.strip()):
         refs = re.findall(r"\[(\d+)\]", paragraph)
+        if cooling_comparison and paragraph == APPROVED_COOLING_RULE + " [1] [2]" and not has_cooling_rule:
+            has_cooling_rule = True
+            continue
         if len(refs) != 1 or int(refs[0]) not in passages or not paragraph.endswith(f"[{refs[0]}]"):
             return "incorrect_source"
         claim = paragraph[:paragraph.rfind("[")].strip()
         if not claim:
             return "incorrect_response"
         passages[int(refs[0])].append(claim)
+    if cooling_comparison and not has_cooling_rule:
+        return "incorrect_response"
     for manual, number, facts in expected_pages:
         matching = []
         for index, page in enumerate(pages, 1):

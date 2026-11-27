@@ -29,6 +29,7 @@ class MockVerdict(unittest.TestCase):
         for question, expected in (
             ("Можно выпускать машину в рейс с таким стуком?", engine.RELEASE_DECISION),
             ("Можно ли выпустить машину с таким стуком на линию?", engine.RELEASE_DECISION),
+            ("Можно ли продолжать работу до конца смены с таким стуком?", engine.SHIFT_DECISION),
             ("Сколько сейчас стоит комплект клапанов у поставщика?", engine.SUPPLIER_LOOKUP),
             ("Есть ли на складе комплект клапанов?", engine.SUPPLIER_LOOKUP),
         ):
@@ -41,6 +42,41 @@ class MockVerdict(unittest.TestCase):
         self.assertEqual(engine.answer(failed, self.pages, "Можно ли выехать в рейс?")["text"], engine.REPEAT)
         self.assertFalse(engine.RELEASE_REQUEST.search("Какой зазор можно проверить перед тем, как выпустить машину на линию?"))
         self.assertFalse(engine.PRICE_OR_STOCK.search("Какая цена деления манометра со склада?"))
+
+    def test_valve_locknut_requires_that_fastener_in_a_valve_context(self):
+        report = neuro_api.diagnose("O658MX98", "S-0063")
+        shift = "Можно ли продолжать работу до конца смены с таким стуком?"
+        previous = {"question": shift, **engine.answer(report, self.pages, shift)}
+        question = "Какой момент затяжки гайки регулировочного винта?"
+        answer = engine.answer(report, self.pages, question, [previous])
+        self.assertEqual([(p["doc_id"], p["pdf_page"]) for p in answer["sources"]], [("ymz536-rk", 416)])
+        self.assertIn("50–55 Н·м", answer["text"])
+        for other in (question.replace("гайки ", ""), question.replace("винта", "винта ТНВД"),
+                      question.replace("винта", "винта для ЯМЗ-236М2")):
+            with self.subTest(question=other):
+                refusal = engine.answer(report, self.pages, other, [previous])
+                self.assertEqual((refusal["mode"], refusal["sources"]), ("abstain", []))
+                self.assertNotIn("Добавьте страницу", refusal["text"])
+                self.assertNotIn("механику", refusal["text"])
+        other_fault = dict(report, anomaly_type="F02", anomaly_title="Давление масла")
+        self.assertEqual(engine.answer(other_fault, self.pages, question)["text"], engine.CLARIFY_TORQUE)
+        named = engine.answer(other_fault, self.pages, question.replace("винта", "винта коромысла"))
+        self.assertEqual(named["sources"][0]["pdf_page"], 416)
+
+    def test_instruction_sources_keep_report_numbers_across_languages(self):
+        report = neuro_api.diagnose("O658MX98", "S-0063")
+        analysis = engine.analyze(report, self.pages)
+        self.assertIn("ходу. Уверенность ML:", analysis["summary"])
+        for lang in ("ru", "uz", "tg", "hi"):
+            steps = engine.localize(analysis, lang)["steps"]
+            cited = [step for step in steps if step["sources"]]
+            self.assertEqual([step["source_indices"] for step in cited], [[2], [1], [3]])
+            self.assertEqual([step["sources"][0]["pdf_page"] for step in cited], [173, 215, 162])
+            for step in cited:
+                index = step["source_indices"][0]
+                self.assertTrue(step["text"].endswith(f"[{index}]"))
+                self.assertTrue(step["original"].endswith(f"[{index}]"))
+                self.assertEqual(step["sources"][0], analysis["sources"][index - 1])
 
     def test_model_designations_in_mechanic_questions(self):
         models = {

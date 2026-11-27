@@ -6,7 +6,11 @@ CHECK_MODEL = "Сверьте модель и модификацию двига�
 SAVE = "Запишите результаты проверки и укажите страницу руководства в заявке на дефектовку."
 NEED_MANUAL = "Добавьте страницу руководства для модели двигателя и повторите разбор."
 COLD = "Впуск: 0,30–0,40 мм. Выпуск: 0,40–0,50 мм. Для регулировки двигатель должен быть холодным или остановленным не менее часа."
-MISSING = "В доступных страницах для этого двигателя подтверждение не найдено. Добавьте страницу руководства для нужной модификации."
+MISSING = "В доступных руководствах для этого двигателя подтверждение не найдено."
+FIELD_CHECK = "Для дефектовки сверьте обозначение узла на машине с документацией изготовителя на эту модификацию."
+TOW_DECISION = "Данных для решения о перегоне своим ходом недостаточно. Зафиксируйте результат дефектовки узла перед решением о перегоне."
+SHIFT_DECISION = ("По акустической записи нельзя определить, можно ли продолжать работу до конца смены. "
+                  "До решения о дальнейшей эксплуатации проверьте указанный в отчёте узел на машине и зафиксируйте результат осмотра.")
 CLARIFY_GAP = "Уточните узел и детали, между которыми измеряете зазор. Это поможет выбрать норматив из руководства."
 CLARIFY_TORQUE = "Какой крепёж затягиваете и в каком узле? У разных соединений одного двигателя разные моменты затяжки."
 RELEASE_DECISION = "Одной акустической проверки недостаточно для выпуска машины на линию. Решение принимает механик после осмотра."
@@ -39,14 +43,18 @@ PHRASES = {
         "Истифодаро ба таври муқаррарӣ идома диҳед.",
         "Odatdagi tartibda foydalanishni davom ettiring.",
         "सामान्य रूप से संचालन जारी रखें।"),
-    "Передайте автомобиль механику для дефектовки.": (
-        "Мошинро ба механик барои муайян кардани нуқсон супоред.",
-        "Nosozlikni aniqlash uchun avtomobilni mexanikka topshiring.",
-        "खराबी की जाँच के लिए वाहन मैकेनिक को सौंपें।"),
-    "Данных для решения о перегоне своим ходом недостаточно. Передайте автомобиль механику для дефектовки.": (
-        "Барои қарор дар бораи ба база рондани мошин маълумот намерасад. Мошинро ба механик барои муайян кардани нуқсон супоред.",
-        "Avtomobilni bazaga oʻz yurishida olib borish haqida qaror uchun maʼlumot yetarli emas. Nosozlikni aniqlash uchun avtomobilni mexanikka topshiring.",
-        "वाहन को स्वयं चलाकर बेस तक ले जाने का निर्णय लेने के लिए जानकारी अपर्याप्त है। खराबी की जाँच के लिए वाहन मैकेनिक को सौंपें।"),
+    FIELD_CHECK: (
+        "Барои муайян кардани нуқсон нишонаи узелро дар мошин бо ҳуҷҷатҳои истеҳсолкунанда барои ҳамин навъ муқоиса кунед.",
+        "Nuqsonni aniqlash uchun mashinadagi uzel belgisini shu modifikatsiyaga tegishli ishlab chiqaruvchi hujjatlari bilan solishtiring.",
+        "खराबी की जाँच के लिए वाहन पर अंकित पुर्ज़े की पहचान उसके वेरिएंट के निर्माता दस्तावेज़ से मिलाएँ।"),
+    TOW_DECISION: (
+        "Барои қарор дар бораи бо қувваи худ рондани мошин маълумот намерасад. Пеш аз қарор натиҷаи санҷиши узелро сабт кунед.",
+        "Avtomobilni oʻz yurishida olib borishga doir qaror uchun maʼlumot yetarli emas. Qaror qabul qilishdan oldin uzel tekshiruvi natijasini qayd eting.",
+        "वाहन को स्वयं चलाकर ले जाने का निर्णय लेने के लिए जानकारी अपर्याप्त है। निर्णय से पहले पुर्ज़े की जाँच का परिणाम दर्ज करें।"),
+    SHIFT_DECISION: (
+        "Аз сабти садо муайян кардан мумкин нест, ки корро то охири баст идома додан мумкин аст ё не. Пеш аз қарор узели дар ҳисобот зикршударо дар мошин санҷед ва натиҷаро сабт кунед.",
+        "Ovoz yozuviga qarab smena oxirigacha ishlash mumkinligini aniqlab boʻlmaydi. Qarordan oldin hisobotdagi uzelni mashinada tekshiring va natijani qayd eting.",
+        "केवल ध्वनि रिकॉर्डिंग से तय नहीं किया जा सकता कि शिफ्ट के अंत तक काम जारी रखा जा सकता है या नहीं। निर्णय से पहले वाहन पर रिपोर्ट में बताए गए पुर्ज़े की जाँच करें और परिणाम दर्ज करें।"),
     "При потере мощности проверить подачу топлива, угол опережения впрыскивания и состояние форсунок. Описанные причины требуют проверки.": (
         "Ҳангоми кам шудани иқтидор таъминоти сӯзишворӣ, кунҷи пешакии пошиш ва ҳолати форсункаҳоро санҷед. Сабабҳои зикршуда бояд санҷида шаванд.",
         "Quvvat pasayganda yonilgʻi uzatilishini, purkashning ilgarilatish burchagini va forsunkalar holatini tekshiring. Koʻrsatilgan sabablar tekshiruvni talab qiladi.",
@@ -76,9 +84,9 @@ PHRASES = {
         "Shu dvigatel modelining qoʻllanmasidan sahifa qoʻshing va tahlilni takrorlang.",
         "इस इंजन मॉडल की निर्देशिका का पृष्ठ जोड़ें और विश्लेषण दोहराएँ।"),
     MISSING: (
-        "Дар саҳифаҳои дастрас барои ин муҳаррик тасдиқ ёфт нашуд. Саҳифаи дастури навъи дахлдорро илова кунед.",
-        "Bu dvigatel uchun mavjud sahifalarda tasdiq topilmadi. Tegishli modifikatsiya qoʻllanmasidan sahifa qoʻshing.",
-        "इस इंजन के उपलब्ध पृष्ठों में इसकी पुष्टि नहीं मिली। संबंधित वेरिएंट की निर्देशिका का पृष्ठ जोड़ें।"),
+        "Дар дастурҳои дастрас барои ин муҳаррик тасдиқ ёфт нашуд.",
+        "Bu dvigatel uchun mavjud qoʻllanmalarda tasdiq topilmadi.",
+        "इस इंजन के उपलब्ध मैनुअल में इसकी पुष्टि नहीं मिली।"),
     COLD: (
         "Воридшавӣ: 0,30–0,40 мм. Хориҷшавӣ: 0,40–0,50 мм. Барои танзим муҳаррик бояд сард бошад ё аз хомӯш кардани он на кам аз як соат гузашта бошад.",
         "Kiritish: 0,30–0,40 мм. Chiqarish: 0,40–0,50 мм. Sozlash uchun dvigatel sovuq boʻlishi yoki oʻchirilganiga kamida bir soat boʻlgan boʻlishi kerak.",
@@ -178,29 +186,31 @@ def localize(analysis, language):
     pages = analysis["sources"]
     steps = []
 
-    def step(original, sources):
+    def step(original, source_index=None):
         text, translated = _phrase(original, language)
-        steps.append({"text": text, "original": original, "translated": translated, "sources": sources})
+        valid = source_index is not None and 1 <= source_index <= len(pages)
+        steps.append({"text": text, "original": original, "translated": translated,
+                      "sources": [pages[source_index - 1]] if valid else [],
+                      "source_indices": [source_index] if valid else []})
 
     outcome = analysis.get("status")
     if outcome in ("check_failed", "model_mismatch", "normal") or (outcome == "anomaly" and analysis.get("ticket_block_reason")):
         for action in analysis["actions"]:
-            step(action, [])
+            step(action)
         return {"language": language, "original_language": "ru", "steps": steps,
                 "status": _status([s["translated"] for s in steps], language)}
-    step(CHECK_MODEL, [])
+    step(CHECK_MODEL)
     if pages:
-        for page in pages:
+        for index, page in enumerate(pages, 1):
             for fact in page.get("facts", []):
                 if fact["kind"] == "norm":
-                    step(fact["text"], [page])
+                    step(f"{fact['text']} [{index}]", index)
         for original in analysis["actions"]:
             citation = re.search(r"\s*\[(\d+)\]\s*$", original)
-            source_index = int(citation[1]) - 1 if citation else -1
-            step(original, [pages[source_index]] if 0 <= source_index < len(pages) else [])
-        step(SAVE, [])
+            step(original, int(citation[1]) if citation else None)
+        step(SAVE)
     else:
-        step(NEED_MANUAL, [])
+        step(NEED_MANUAL)
     return {"language": language, "original_language": "ru", "steps": steps,
             "status": _status([s["translated"] for s in steps], language)}
 

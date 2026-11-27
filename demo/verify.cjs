@@ -188,13 +188,35 @@ async function prepareFromInstruction(page) {
   };
   try {
     await open();
+    const prepare = dialog.locator('#instruction-prepare-ticket');
+    const scroll=dialog.locator('.instruction-scroll');
+    const reachable=()=>prepare.evaluate(button=>{
+      const rect=button.getBoundingClientRect();
+      return rect.bottom<=innerHeight&&rect.top>=0&&button.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2));
+    });
+    assert(await reachable(),'Кнопка черновика доступна при открытии инструкции.');
+    assert.equal(await scroll.evaluate(el=>el.scrollTop),0);
+    await scroll.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+    assert(await reachable(),'Последний шаг не перекрывает кнопку.');
+    const lastStep=dialog.locator('.steps li').last();
+    assert((await lastStep.boundingBox()).y+(await lastStep.boundingBox()).height<=(await prepare.boundingBox()).y);
+    await scroll.evaluate(el=>{el.scrollTop=0;});
     const language = dialog.locator('#instruction-language');
     assert.deepEqual(await language.locator('option').evaluateAll(options=>options.map(option=>option.value)),['ru','tg','uz','hi']);
     await language.selectOption('uz');
     await dialog.locator('.steps li p[lang=uz]').first().waitFor();
     await dialog.locator('.steps li .original p[lang=ru]').first().waitFor();
     await language.selectOption('ru');
-    const prepare = dialog.locator('#instruction-prepare-ticket');
+    await dialog.locator('.steps li p[lang=ru]').first().waitFor();
+    for(const [n,physical] of [[2,173],[1,215],[3,162]]){
+      const link=dialog.locator('.instruction-refs a').filter({hasText:'['+n+']'});
+      assert.equal(await link.count(),1);
+      assert((await link.getAttribute('href')).endsWith('#page='+physical));
+      const [reader]=await Promise.all([page.context().waitForEvent('page'),link.click()]);
+      await reader.locator('#page').filter({hasText:'Страница PDF '+physical}).waitFor();
+      await reader.waitForFunction(()=>document.querySelector('#quote')?.textContent.trim().length>0);
+      await reader.close();
+    }
     await page.route('**/draft',route=>route.fulfill({status:503,json:{error:'Временный сбой подготовки.'}}),{times:1});
     await prepare.click();
     await dialog.getByRole('alert').filter({hasText:'Временный сбой подготовки'}).waitFor();
@@ -225,7 +247,13 @@ async function verify(browser, viewport) {
     await fits();
     const verdict = await page.locator('.hero-verdict').boundingBox();
     assert(verdict.y + verdict.height < viewport.height, 'Стартовый вердикт должен помещаться на первом экране');
-    assert.equal(await page.locator('.signal-readings dd').count(),3);
+    const confidence=page.locator('.hero .case-confidence');
+    const quality=page.locator('.hero .quality-warning');
+    assert.match(await confidence.innerText(),/Уверенность ML\s+53%/);
+    const confidenceBox=await confidence.boundingBox(),qualityBox=await quality.boundingBox(), graph=await page.locator('.monitor .trend').boundingBox();
+    assert(confidenceBox.y+confidenceBox.height<viewport.height && qualityBox.y+qualityBox.height<viewport.height);
+    if(viewport.width<=375)assert(qualityBox.y+qualityBox.height<graph.y);
+    assert.equal(await page.locator('.signal-readings dd').count(),2);
 
     await page.locator('#vehicle-select').selectOption('P456AT178');
     await page.locator('#inspection-select').selectOption('S-0003');
@@ -247,6 +275,12 @@ async function verify(browser, viewport) {
     await nav('ticket');
     await page.getByRole('heading',{name:'Заявка недоступна'}).waitFor();
     assert.equal(await page.locator('#prepare-ticket, #confirm-ticket, #deliver-ticket').count(),0);
+    await page.goto(base+'/?vehicle=M739BA198&check=S-0103');
+    await page.getByRole('heading',{name:'Повторите запись двигателя'}).waitFor();
+    assert.match(await page.locator('.hero .case-confidence').innerText(),/48%/);
+    assert.equal(await page.locator('.hero .fault-code, #open-instruction').count(),0);
+    await nav('ticket');
+    await page.getByRole('heading',{name:'Заявка недоступна'}).waitFor();
 
     for (const [id,expected] of [['S-0001','Норма'], ['S-0003','Сбой проверки'], ['S-0063','Отклонение']]) {
       await page.goto(base+'/?vehicle='+(id==='S-0063'?'O658MX98':'P456AT178')+'&check='+id);
@@ -292,7 +326,7 @@ async function verify(browser, viewport) {
     // Restore the saved order alongside a differently sorted report. Citations
     // in the order must still point to the pages the mechanic is reviewing.
     await page.route('**/api/cases/'+draftId, async route=>{
-      const response = await route.fetch();
+      const response = await route.fetch({maxRetries:2});
       const record = await response.json();
       const pages = record.analysis.sources;
       record.analysis.sources = pages.slice(1).concat(pages[0]);
@@ -318,9 +352,14 @@ async function verify(browser, viewport) {
       assert.equal(JSON.parse(await page.locator('#ticket-wire').textContent()).urgency,level);
     }
     await page.locator('#acknowledge-warning').check();
+    await page.route('**/deliver',route=>route.fulfill({status:202,json:{delivery:{status:'not_sent',
+      message:'Соединение с ТОиР отклонено до отправки.',receipt_id:null}}}),{times:1});
     const [confirmation]=await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/confirm')), confirm.click()]);
     assert.equal(confirmation.request().postDataJSON().urgency,'low');
     assert.equal(confirmation.request().postDataJSON().acknowledge_warning,true);
+    await page.locator('.delivery').getByRole('heading',{name:'Заявка сохранена'}).waitFor();
+    assert.match(await page.locator('.delivery').innerText(),/отклонено до отправки/);
+    await page.getByRole('button',{name:'Повторить передачу'}).click();
     await page.locator('.delivery').filter({hasText:/TKT-\d+/}).waitFor();
     const receipt = (await page.locator('.delivery').innerText()).match(/TKT-\d+/)[0];
     await verifySavedTicket(page,receipt);

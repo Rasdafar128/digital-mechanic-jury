@@ -48,6 +48,18 @@ class TelegramWorkflow(unittest.TestCase):
         self.assertEqual(exported["toir_payload"]["urgency"], "low")
         self.assertTrue(exported["warning_acknowledged"])
 
+    def test_confirm_retries_saved_ticket_after_connection_refusal(self):
+        import neuro_api
+        self.send_text("/demo")
+        ticket = re.search(r"DM-[A-F0-9]{10}", self.send_text("/draft")).group()
+        with patch("neuro_api.submit", side_effect=[neuro_api.TicketNotSent(502, "offline"),
+                                                    {"status": "created", "ticket_id": "TKT-1234"}]) as send:
+            notice = self.send_text(f"/confirm {ticket} low согласен")
+            self.assertIn("Заявка сохранена", notice)
+            self.assertIn(f"/confirm {ticket}", notice)
+            self.assertIn("TKT-1234", self.send_text(f"/confirm {ticket}"))
+            self.assertEqual(send.call_args_list[0], send.call_args_list[1])
+
     def test_mismatched_ml_stops_before_ticket(self):
         response = self.send_text("/check Y652CK98 S-0132")
         self.assertIn("Расхождение данных", response)

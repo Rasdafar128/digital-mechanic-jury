@@ -219,6 +219,8 @@ def answer_message(db, msg, download=None):
             delivery = workflow(owner, "POST", path + "/deliver")["delivery"]
             if delivery["status"] == "delivered":
                 text += f" Номер ТОиР: {delivery['receipt_id']}."
+            elif delivery["status"] == "not_sent":
+                text += f" {delivery['message']} Для повтора: /confirm {result['ticket']['id']}."
             elif delivery["status"] == "pending":
                 text += " " + (delivery.get("message") or "Ожидается подтверждение приёма в ТОиР.")
             else:

@@ -106,6 +106,8 @@ def deliver(db, key, report, analysis):
         db.execute("INSERT OR REPLACE INTO deliveries VALUES(?,?)", (key, json.dumps(record)))
     try:
         receipt = neuro_api.submit(payload)
+    except neuro_api.TicketNotSent:
+        record.update(status="not_sent", message="ТОиР недоступна. Заявка сохранена. Повторите передачу после восстановления связи.")
     except neuro_api.NeuroError as exc:
         # A timeout can follow a successful POST. Never generate a duplicate automatically.
         record["status"] = "rejected" if exc.status in (400, 404, 418, 422) else "pending"

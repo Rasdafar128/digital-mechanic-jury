@@ -68,11 +68,11 @@ class JudgeWorkflow(unittest.TestCase):
             toir = stack.enter_context(TestClient(toir_app))
             web = stack.enter_context(TestClient(app))
             calls = []
-            def route(req, timeout=7):
+            def route(req, *, timeout, ticket):
                 calls.append(req.selector)
                 mock = ml if req.host == "ml.local" else toir
                 return BufferedResponse(mock.post(req.selector, content=req.data, headers={"Content-Type": "application/json"}))
-            stack.enter_context(patch.object(neuro_api.request, "urlopen", side_effect=route))
+            stack.enter_context(patch.object(neuro_api, "_open_service", side_effect=route))
             self.assertEqual(web.get("/").status_code, 200)
             self.assertEqual(len(web.get("/api/fleet").json()["vehicles"]), 50)
             def diagnose(vehicle, session):

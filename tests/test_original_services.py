@@ -41,7 +41,7 @@ class OfficialServices(unittest.TestCase):
             stack.enter_context(patch.dict(os.environ, env))
             apps = {"ml.local": ml, "toir.local": toir}
 
-            def dispatch(req, timeout=7):
+            def dispatch(req, *, timeout, ticket):
                 http = apps[req.host]
                 response = http.post(
                     req.selector,
@@ -51,7 +51,7 @@ class OfficialServices(unittest.TestCase):
                 return BufferedResponse(response)
 
             stack.enter_context(
-                patch.object(neuro_api.request, "urlopen", side_effect=dispatch)
+                patch.object(neuro_api, "_open_service", side_effect=dispatch)
             )
             for vehicle in neuro_api.fleet():
                 for session in vehicle["sessions"]:
