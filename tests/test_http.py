@@ -77,6 +77,23 @@ class Workflow(unittest.TestCase):
         self.assertEqual(reopened["ticket"], exported)
         self.assertEqual(len(reopened["messages"]), 1)
 
+    def test_low_confidence_case_cannot_send_and_old_analysis_is_reevaluated(self):
+        from contextlib import closing
+        from server import connect
+        status, case = self.call("POST", "/api/diagnose", {"vehicle_id": "P227BB78", "session_id": "S-0117"})
+        self.assertEqual(status, 201)
+        path = "/api/cases/" + case["id"]
+        self.assertTrue(case["analysis"]["repeat_required"])
+        with closing(connect()) as db, db:
+            old = dict(case["analysis"], ticket_block_reason=None)
+            old.pop("repeat_required")
+            db.execute("UPDATE cases SET analysis=? WHERE id=?", (json.dumps(old), case["id"]))
+        self.assertTrue(self.call("GET", path)[1]["analysis"]["repeat_required"])
+        for action in ("/draft", "/confirm", "/deliver"):
+            status, reply = self.call("POST", path + action, {"acknowledge_warning": True, "urgency": "high"})
+            self.assertEqual(status, 409)
+            self.assertIn("0,50", reply["error"])
+
     def test_concurrent_drafts_share_a_single_id(self):
         path = self.setup_case() + "/draft"
         owner = self.cookie.split("=")[1]
@@ -128,7 +145,7 @@ class Workflow(unittest.TestCase):
         path = diagnose("O658MX98", "S-0063")
         ticket = self.call("POST", path + "/draft", {})[1]["ticket"]["id"]
         self.assertIn(ticket + " · черновик", ask(path, "Были ли заявки?"))
-        self.call("POST", path + "/confirm", {"ticket_id": ticket})
+        self.call("POST", path + "/confirm", {"ticket_id": ticket, "acknowledge_warning": True})
         self.assertIn("подтверждена механиком", ask(path, "Покажи заявки"))
         receipt = self.call("POST", path + "/deliver", {})[1]["delivery"]["receipt_id"]
         earlier = diagnose("O658MX98", "S-0061")

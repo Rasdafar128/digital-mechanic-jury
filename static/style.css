@@ -183,3 +183,9 @@ dialog::backdrop{background:#0f1f32a8}
  .selectors select{font-size:13px;padding-inline:8px}
  .selectors label{gap:3px}
 }
+.quality-warning{display:flex;align-items:flex-start;gap:8px;background:#fff3df;border:1px solid #efd5a8;border-radius:7px;color:#734313;padding:9px 12px;margin-top:10px;font-size:13px;line-height:1.45}
+.quality-warning .ico{width:16px;height:16px;margin-top:2px}
+.ticket-decision{display:grid;justify-items:start;gap:8px;border-top:1px solid var(--line);margin-top:18px;padding-top:16px}
+.ticket-decision .quality-warning{margin:3px 0}.urgency-select{display:grid;gap:4px;font-weight:600}
+.signal-ack{display:flex;align-items:flex-start;gap:7px;font-size:14px}.signal-ack input{margin:4px 0 0;flex:none;width:16px;height:16px}
+.source-excerpt{margin:1.2rem 0}.source-excerpt h3{margin:0 0 .55rem;font-size:.9rem}.source-excerpt blockquote{margin:0;padding:.65rem 1rem;border-left:3px solid #58756b;white-space:pre-line;line-height:1.5;color:var(--ink,#24332e)}

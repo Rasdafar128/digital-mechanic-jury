@@ -183,12 +183,13 @@ def localize(analysis, language):
         steps.append({"text": text, "original": original, "translated": translated, "sources": sources})
 
     outcome = analysis.get("status")
-    if outcome in ("check_failed", "normal"):
+    if outcome in ("check_failed", "model_mismatch", "normal") or (outcome == "anomaly" and analysis.get("ticket_block_reason")):
         for action in analysis["actions"]:
             step(action, [])
-    else:
-        step(CHECK_MODEL, [])
-    if outcome not in ("check_failed", "normal") and pages:
+        return {"language": language, "original_language": "ru", "steps": steps,
+                "status": _status([s["translated"] for s in steps], language)}
+    step(CHECK_MODEL, [])
+    if pages:
         for page in pages:
             for fact in page.get("facts", []):
                 if fact["kind"] == "norm":
@@ -198,7 +199,7 @@ def localize(analysis, language):
             source_index = int(citation[1]) - 1 if citation else -1
             step(original, [pages[source_index]] if 0 <= source_index < len(pages) else [])
         step(SAVE, [])
-    elif outcome not in ("check_failed", "normal"):
+    else:
         step(NEED_MANUAL, [])
     return {"language": language, "original_language": "ru", "steps": steps,
             "status": _status([s["translated"] for s in steps], language)}

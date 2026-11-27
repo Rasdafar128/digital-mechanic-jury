@@ -34,11 +34,25 @@ class TelegramWorkflow(unittest.TestCase):
         self.assertIn("ЯМЗ", self.send_text("/demo"))
         self.assertIn("мм", self.send_text("Какой должен быть зазор?"))
         self.assertIn("подтверждения", self.send_text("/export"))
-        ticket = re.search(r"DM-[A-F0-9]{10}", self.send_text("/draft")).group()
+        draft = self.send_text("/draft")
+        ticket = re.search(r"DM-[A-F0-9]{10}", draft).group()
+        self.assertIn("Качество записи снижено", draft)
+        for code in ("low", "medium", "high"):
+            self.assertIn(bot.PRIORITIES[code], draft)
         self.assertEqual(self.send_text(f"/confirm {ticket}", chat=202), bot.NO_CASE)
         self.assertIn("актуальный", self.send_text("/confirm DM-0000000000"))
-        self.assertRegex(self.send_text(f"/confirm {ticket}"), r"подтверждена.*TKT-\d+")
-        self.assertEqual(self.send_text("/export")["ticket"]["status"], "confirmed")
+        self.assertIn("предупреждение", self.send_text(f"/confirm {ticket} low"))
+        self.assertRegex(self.send_text(f"/confirm {ticket} low согласен"), r"подтверждена.*TKT-\d+")
+        exported = self.send_text("/export")["ticket"]
+        self.assertEqual(exported["status"], "confirmed")
+        self.assertEqual(exported["toir_payload"]["urgency"], "low")
+        self.assertTrue(exported["warning_acknowledged"])
+
+    def test_mismatched_ml_stops_before_ticket(self):
+        response = self.send_text("/check Y652CK98 S-0132")
+        self.assertIn("Расхождение данных", response)
+        self.assertNotIn("/draft", response)
+        self.assertIn("Уточните результат", self.send_text("/draft"))
 
     def test_fleet_select_and_failed_check(self):
         self.assertIn("P456AT178", self.send_text("/fleet"))

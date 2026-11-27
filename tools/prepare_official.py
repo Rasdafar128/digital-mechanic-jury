@@ -77,7 +77,8 @@ def prepare(archive, destination):
             raise ValueError("Отсутствуют руководства: " + ", ".join(sorted(missing)))
         stage = Path(tmp)
         # Validate editions and finish indexing before publishing any new PDF.
-        build(stage, stage / "corpus_index.json.gz")
+        build(stage, stage / "corpus_index.json.gz", destination / "curation.txt")
+        staged["corpus_index.json.gz"] = stage / "corpus_index.json.gz"
         staged["manuals_fts.sqlite3"] = stage / "manuals_fts.sqlite3"
         publish(staged, destination, stage / "previous")
     print("Готово: 6 руководств и поисковый индекс в", destination)

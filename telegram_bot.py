@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib import error, request
 
 import server
+from order_delivery import PRIORITIES
 
 
 HELP = (
@@ -20,7 +21,7 @@ HELP = (
     "/demo — открыть проверку ЯМЗ-536 из парка НейроДВС\n"
     "Напишите вопрос по текущему отчёту, например «Какой должен быть зазор?»\n"
     "/draft — посмотреть заявку на дефектовку\n"
-    "/confirm ИД — подтвердить показанный черновик\n"
+    "/confirm ИД [low|medium|high] [согласен] — подтвердить черновик с выбранным приоритетом\n"
     "/export — скачать подтверждённую заявку в JSON"
 )
 NO_CASE = (
@@ -92,12 +93,32 @@ def show_case(db, chat, result, heading, verified_check=False):
     ):
         if a[field]:
             blocks.append(label + "\n" + "\n".join(a[field]))
-    status = result["report"].get("status")
-    next_step = {
-        "check_failed": "Повторите запись на посту диагностики.",
-        "normal": "Другие проверки этой машины доступны в /fleet.",
-    }.get(status, "Задайте вопрос или откройте /draft.")
+    next_step = a.get("ticket_block_reason") or "Задайте вопрос или откройте /draft."
     blocks.extend([citations(a["sources"]), next_step])
+    return "\n\n".join(filter(None, blocks))
+
+
+def show_draft(ticket, report):
+    if ticket["status"] == "confirmed":
+        return f"Заявка {ticket['id']} уже подтверждена. Скачать файл командой /export."
+    body = ticket["body"]
+    packet = ticket.get("toir_payload")
+    command = f"/confirm {ticket['id']}"
+    blocks = [f"Черновик {ticket['id']} · {body['model']}", body["reason"]]
+    if packet:
+        blocks.append("\n".join(packet["operations"]))
+        blocks.append("\n".join(f"[{i}] {ref['manual']}, стр. PDF {ref['pdf_page']}"
+                                for i, ref in enumerate(packet["references"], 1)))
+        blocks.append(f"Предложенный приоритет — {packet['urgency']}. Вы можете выбрать другой.\n"
+                      + "\n".join(f"{key} — {PRIORITIES[key]}" for key in ("low", "medium", "high")))
+        command += " " + packet["urgency"]
+    else:
+        blocks.extend(("\n".join(body["actions"]), citations(body["sources"])))
+    if report.get("signal_quality") == "warning":
+        blocks.append("Качество записи снижено. Чтобы подтвердить заявку с этим предупреждением, добавьте «согласен» в конце команды.")
+        command += " согласен"
+    consequence = "подтвердить и отправить в ТОиР" if packet else "подтвердить локальный черновик"
+    blocks.append(f"Чтобы {consequence}, отправьте команду\n{command}")
     return "\n\n".join(filter(None, blocks))
 
 
@@ -181,23 +202,18 @@ def answer_message(db, msg, download=None):
     path = f"/api/cases/{row[0]}"
     if cmd == "/draft":
         ticket = workflow(owner, "POST", path + "/draft")["ticket"]
-        if ticket["status"] == "confirmed":
-            return f"Заявка {ticket['id']} уже подтверждена. Скачать файл: /export."
-        body = ticket["body"]
-        return (
-            f"Черновик {ticket['id']} · {body['model']}\n\n{body['reason']}\n\n"
-            + "\n".join(body["actions"])
-            + "\n\n"
-            + citations(body["sources"])
-            + f"\n\nДля подтверждения отправьте\n/confirm {ticket['id']}"
-        )
+        return show_draft(ticket, workflow(owner, "GET", path)["report"])
     if cmd == "/confirm":
-        ticket_id = parts[1].strip() if len(parts) == 2 else ""
-        if not re.fullmatch(r"DM-[A-Fa-f0-9]{10}", ticket_id):
-            return "Посмотрите /draft и отправьте /confirm с указанным номером заявки."
-        result = workflow(
-            owner, "POST", path + "/confirm", {"ticket_id": ticket_id.upper()}
-        )
+        valid = re.fullmatch(r"(DM-[A-F0-9]{10})(?:\s+(low|medium|high))?(?:\s+(согласен))?",
+                             parts[1].strip() if len(parts) == 2 else "", re.I)
+        if not valid:
+            return "Посмотрите /draft. Формат команды /confirm ИД [low|medium|high] [согласен]."
+        confirmation = {"ticket_id": valid[1].upper()}
+        if valid[2]:
+            confirmation["urgency"] = valid[2].lower()
+        if valid[3]:
+            confirmation["acknowledge_warning"] = True
+        result = workflow(owner, "POST", path + "/confirm", confirmation)
         text = f"Заявка {result['ticket']['id']} подтверждена."
         if row[1]:
             delivery = workflow(owner, "POST", path + "/deliver")["delivery"]
@@ -215,6 +231,8 @@ def answer_message(db, msg, download=None):
     if not raw or raw.startswith("/"):
         return HELP
     result = workflow(owner, "POST", path + "/chat", {"question": raw})
+    if result.get("tool") == "draft" and result.get("ticket"):
+        return show_draft(result["ticket"], workflow(owner, "GET", path)["report"])
     if result.get("tool") == "diagnose" and result.get("case_id"):
         db.execute(
             "UPDATE sessions SET active=?, verified_check=1 WHERE chat=?",

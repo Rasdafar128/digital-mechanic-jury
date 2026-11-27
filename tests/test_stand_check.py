@@ -9,13 +9,14 @@ from tools import check_stand as check
 
 
 @contextmanager
-def file_server(body):
+def file_server(body, mime="application/octet-stream"):
     requests = []
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             requests.append((self.path, self.headers.get("Cookie")))
             self.send_response(200)
+            self.send_header("Content-Type", mime)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -69,11 +70,26 @@ class JuryCheck(unittest.TestCase):
                     check.verify_jury_materials(self.stand, {**self.answer, **change})
             download.assert_not_called()
 
+    def test_citation_is_scoped_and_full_manual_is_private(self):
+        case = "1234567890abcdef"
+        citation = {"doc_id":"ymz536-re", "pdf_page":173, "manual":"Руководство ЯМЗ-536",
+                    "quote":"Регулировка зазоров в клапанном механизме."}
+        with file_server(b"<html>Reader</html>", "text/html") as (url, requests):
+            stand = check.Stand(url)
+            with patch.object(stand, "api", return_value=citation) as api:
+                check.verify_private_citation(stand, case)
+                api.assert_called_once_with(f"/api/cases/{case}/citation/ymz536-re/173")
+            self.assertEqual(requests, [("/manuals/ymz536-re.pdf?case="+case,None), ("/manuals/ymz536-re.pdf",None)])
+        with file_server(b"%PDF-1.7", "application/pdf") as (url, _):
+            stand = check.Stand(url)
+            with patch.object(stand, "api", return_value=citation), patch.object(stand, "get_bytes", return_value=b"<html>"):
+                with self.assertRaisesRegex(check.CheckFailed, "Прямая ссылка"):
+                    check.verify_private_citation(stand, case)
+
     def test_requires_inference_for_evidence_and_checks_every_delivery_file(self):
         with patch.object(check, "verify_download") as download, patch("builtins.print"):
             check.verify_jury_materials(self.stand, self.answer)
-            self.assertEqual([call.args[1] for call in download.call_args_list],
-                             ["/manuals/ymz536-re.pdf", *["/" + name for name in check.JURY_FILES]])
+            self.assertEqual([call.args[1] for call in download.call_args_list], ["/" + name for name in check.JURY_FILES])
             evidence = self.answer["model_calls"][0]
             for calls in ([], [dict(evidence, stage="routing")], [dict(evidence, endpoint_unavailable=True)],
                           [dict(evidence, prompt_tokens=None)], [dict(evidence, completion_tokens=0)]):

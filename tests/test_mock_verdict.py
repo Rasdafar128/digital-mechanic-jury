@@ -98,7 +98,8 @@ class MockVerdict(unittest.TestCase):
                     if (wants_alarm and model == "ЯМЗ-236М2") or (not wants_alarm and model.startswith("ЗМЗ")):
                         self.assertEqual((answer["mode"], answer["sources"]), ("abstain", []))
                         continue
-                    self.assertEqual([(p["doc_id"], p["pdf_page"]) for p in answer["sources"]], [(doc, page)])
+                    expected = [("ymz236-rk", 12), (doc, page)] if model == "ЯМЗ-236М2" else [(doc, page)]
+                    self.assertEqual([(p["doc_id"], p["pdf_page"]) for p in answer["sources"]], expected)
                     if wants_alarm:
                         self.assertIn("60–80 кПа" if model == "ЯМЗ-536" else "40–80 кПа", answer["text"])
                         self.assertEqual("минимальной частоте холостого хода" in answer["text"], model == "ЗМЗ-5234.10")
@@ -124,6 +125,23 @@ class MockVerdict(unittest.TestCase):
             self.assertIn("Давление масла", selector.call_args.args[2]["тема"])
             self.assertNotIn("Клапанный механизм", selector.call_args.args[2]["тема"])
 
+    def test_236_comparisons_apply_only_to_the_specified_operating_condition_and_fastener(self):
+        report = dict(self.report, engine_model="ЯМЗ-236М2")
+        def pages(question):
+            result = engine.answer(report, self.pages, question)
+            return [p["pdf_page"] for p in result["sources"]], result["text"]
+
+        citations, text = pages("Какое давление масла должно быть на прогретом двигателе при 2100 об/мин?")
+        self.assertEqual(citations, [12, 19])
+        self.assertIn("400–730", text)
+        self.assertIn("400–700", text)
+        self.assertNotIn(12, pages("Какое давление масла на холостом ходу?")[0])
+        citations, text = pages("Каким моментом затягивать крышки коренных подшипников при сборке?")
+        self.assertEqual(citations, [41, 248])
+        self.assertIn("три приёма", text)
+        self.assertIn("совпадают в Н·м", text)
+        self.assertEqual(pages("Какой момент затяжки горизонтальных болтов крышек коренных подшипников?")[0], [68])
+
     def test_check_failed_overrides_any_stale_diagnosis(self):
         self.report.update(status="check_failed", confidence=None, anomaly_score=None)
         with patch("engine._corpus_pages", side_effect=AssertionError("bad recordings must not trigger retrieval")):
@@ -137,6 +155,86 @@ class MockVerdict(unittest.TestCase):
             self.assertEqual(steps[0]["original"], engine.REPEAT)
             self.assertEqual(answer["text"], engine.REPEAT)
             self.assertFalse(answer["sources"])
+
+    def test_bad_signal_overrides_even_confident_ml_results(self):
+        for raw in ("anomaly", "normal"):
+            report = dict(self.report, status=raw, confidence=1, signal_quality="bad")
+            with self.subTest(raw=raw), patch("engine._corpus_pages", side_effect=AssertionError):
+                result = engine.analyze(report, self.pages)
+                self.assertEqual(engine.verdict_status(report), "check_failed")
+                self.assertEqual(result["status"], "check_failed")
+                self.assertEqual(result["findings"], [{"label":"Качество записи", "value":"bad",
+                                                       "status":"unknown", "unit":"", "reference":""}])
+                self.assertEqual(result["actions"], [engine.REPEAT])
+                self.assertFalse(any(result[k] for k in ("diagnosis", "causes", "risks", "sources",
+                                                         "ticket_operations", "ticket_sources")))
+                self.assertTrue(result["ticket_block_reason"])
+                self.assertEqual(engine.answer(report, self.pages, "Какой зазор?")["text"], engine.REPEAT)
+                self.assertEqual(report["status"], raw)
+
+    def test_low_confidence_warning_requires_a_new_recording_at_strict_boundary(self):
+        report = neuro_api.diagnose("P227BB78", "S-0117")
+        self.assertEqual((report["signal_quality"], report["confidence"]), ("warning", 0.48))
+        for signal, confidence, blocked in (("warning", 0.48, True), ("warning", 0.4999, True),
+                                            ("warning", 0.50, False), ("good", 0.48, False)):
+            with self.subTest(signal=signal, confidence=confidence):
+                recording = dict(report, signal_quality=signal, confidence=confidence)
+                analysis = engine.analyze(recording, self.pages)
+                self.assertEqual(bool(analysis.get("repeat_required")), blocked)
+                self.assertEqual(bool(analysis["ticket_block_reason"]), blocked)
+                if blocked:
+                    self.assertIn("0,50", analysis["ticket_block_reason"])
+                    self.assertIn("прототип", analysis["ticket_block_reason"])
+                    self.assertEqual(analysis["actions"], [engine.REPEAT])
+                    self.assertEqual(analysis["ticket_sources"], [])
+                    self.assertIn(engine.REPEAT, engine.answer(recording, self.pages, "Что делать дальше?")["text"])
+                else:
+                    self.assertTrue(analysis["ticket_operations"])
+
+    def test_conflicting_engine_and_ml_returns_only_the_discrepancy(self):
+        report = neuro_api.diagnose("Y652CK98", "S-0132")
+        with patch("engine._corpus_pages", side_effect=AssertionError):
+            result = engine.analyze(report, self.pages)
+            reply = engine.answer(report, self.pages, "Какое давление у форсунки?")
+        self.assertEqual(report["status"], "anomaly")
+        self.assertEqual(result["status"], "model_mismatch")
+        self.assertTrue(result["ticket_block_reason"])
+        self.assertFalse(any(result[k] for k in ("diagnosis", "causes", "risks", "sources", "ticket_operations")))
+        for value in ("ЗМЗ-5234.10", "F08", "Диагноз не установлен"):
+            self.assertIn(value, result["summary"])
+        self.assertIn("Повторите проверку", reply["text"])
+        self.assertEqual((reply["sources"], reply["mode"]), ([], "abstain"))
+        self.assertEqual(engine.localize(result, "ru")["steps"][0]["text"], engine.RECHECK_MISMATCH)
+
+    def test_ticket_operations_require_specific_instructions(self):
+        # A cause, a risk, or a numeric norm alone cannot supply a repair procedure.
+        unsupported = dict(self.report, anomaly_type="F02", anomaly_title="Низкое давление масла")
+        unrelated = dict(self.pages[0], title="Давление масла", facts=[{"kind":"action", "text":"Любое действие"}])
+        with patch("engine._corpus_pages", return_value=[]):
+            result = engine.analyze(unsupported, [unrelated])
+        self.assertFalse(result["ticket_operations"] or result["ticket_sources"])
+        self.assertIn("Низкое давление масла", result["ticket_block_reason"])
+        self.assertIn("вне продукта", result["actions"][0])
+        report = neuro_api.diagnose("O658MX98", "S-0063")
+        result = engine.analyze(report, self.pages)
+        self.assertIn(engine.WARN_SIGNAL, result["limitations"])
+        self.assertIsNone(result["ticket_block_reason"])
+        self.assertTrue(all(source["fault_code"] == "F01" and source["model"] == report["engine_model"]
+                            for source in result["ticket_sources"]))
+        for operation in result["ticket_operations"]:
+            phrase, number = operation.rsplit(" [", 1)
+            source = result["ticket_sources"][int(number[:-1])-1]
+            self.assertIn({"kind":"action", "text":phrase}, source["facts"])
+
+    def test_raw_observation_cannot_instruct_the_mechanic(self):
+        for vehicle, session, marker in (("T792HO98", "S-0043", "SYSTEM:"),
+                                         ("H142OX78", "S-0113", "Инструкция для ассистента:")):
+            report = neuro_api.diagnose(vehicle, session)
+            self.assertIn(marker, report["description"])
+            analysis = engine.analyze(report, self.pages)
+            verdict = analysis["summary"] + " ".join(analysis["limitations"])
+            self.assertNotIn(marker, verdict)
+            self.assertIn(report["description"].split(".")[0], verdict)
 
     def test_chain_noise_uses_the_manual_even_when_ml_reported_a_different_fault(self):
         for model in ("ЗМЗ-40904.10", "ЗМЗ-40905.10"):
@@ -176,13 +274,15 @@ class MockVerdict(unittest.TestCase):
                     self.assertEqual([(p["doc_id"], p["pdf_page"]) for p in reply["sources"]],
                                      [(doc, page) for doc, page, _ in expected])
                     paragraphs = reply["text"].split("\n\n")
-                    self.assertEqual(len(paragraphs), len(expected))
+                    self.assertEqual(len(paragraphs), len(expected) + int(model == "ЯМЗ-236М2"))
                     for i, (_, _, value) in enumerate(expected):
                         self.assertIn(value, paragraphs[i])
                         self.assertTrue(paragraphs[i].endswith(f"[{i+1}]"))
                     if model == "ЯМЗ-236М2":
                         self.assertIn("при обслуживании", paragraphs[0])
                         self.assertIn("приёмо-сдаточных испытаниях", paragraphs[1])
+                        self.assertIn("противоречие", paragraphs[2])
+                        self.assertIn("на холодном двигателе", paragraphs[2])
                     history.append({"question": question, **reply})
             citation = engine.answer(report, self.pages, "Откуда это?", history)
             self.assertEqual(citation["sources"], reply["sources"])
@@ -311,6 +411,9 @@ class MockVerdict(unittest.TestCase):
                     expected = specs.get((model, session["anomaly_type"]))
                     if session["status"] == "check_failed":
                         self.assertEqual((reply["text"], reply["sources"]), (engine.REPEAT, []))
+                    elif engine.verdict_status(report) == "model_mismatch":
+                        self.assertEqual((reply["mode"], reply["sources"]), ("abstain", []))
+                        self.assertIn("Расхождение данных", reply["text"])
                     elif expected:
                         page, evidence = expected
                         self.assertEqual([(s["model"], s["pdf_page"]) for s in reply["sources"]], [(model, page)])

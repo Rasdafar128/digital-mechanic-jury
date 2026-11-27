@@ -4,7 +4,6 @@ import mimetypes
 import os
 import re
 import secrets
-import shutil
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
@@ -14,6 +13,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import engine
+import corpus
 import agent_tools
 import neuro_api
 import order_delivery
@@ -24,7 +24,7 @@ JSON = "application/json; charset=utf-8"
 
 
 # Keep links already distributed to the jury usable without adding jury pages to the workplace.
-OLD_LINKS = {path: "/demo/pitch.mp4" for path in ("/demo", "/demo/", "/demo/index.html")}
+OLD_LINKS = {path: "/demo/demo.mp4" for path in ("/demo", "/demo/", "/demo/index.html")}
 OLD_LINKS.update({path: "/economics/unit-economics.xlsx" for path in ("/economics", "/economics/", "/economics/index.html")})
 
 WEB_ASSETS = {"/": "static/index.html", "/index.html": "static/index.html",
@@ -41,9 +41,8 @@ def web_file(path):
     if path in WEB_ASSETS:
         return ROOT / WEB_ASSETS[path]
     manual = re.fullmatch(r"/manuals/([a-zA-Z0-9_-]+)\.pdf", path)
-    if manual:
-        import corpus
-        return corpus.manual_file(manual.group(1))
+    if manual and manual.group(1) in corpus.DOCS:
+        return ROOT / "static/citation.html"
     return None
 
 
@@ -102,15 +101,99 @@ def case_row(db, owner, key):
     return row
 
 
+def diagnosed_case(db, key):
+    return db.execute("SELECT 1 FROM audit WHERE case_id=? AND tool='diagnose' LIMIT 1", (key,)).fetchone() is not None
+
+
 def turns(db, key):
     rows = db.execute("SELECT question,answer FROM turns WHERE case_id=? ORDER BY id", (key,))
-    return [{"question": r["question"], **json.loads(r["answer"])} for r in rows]
+    official = diagnosed_case(db, key)
+    history = []
+    for row in rows:
+        reply = json.loads(row["answer"])
+        raw = [p for p in reply.get("sources", []) if p.get("doc_id") in corpus.DOCS and p.get("fault_code") == ""]
+        if raw and not official:
+            reply = {"text": "Для сверки первоисточника откройте проверку из парка.", "mode": "abstain", "sources": []}
+        elif any(len(p.get("text", "")) > 600 for p in raw):
+            # Older replies could store a complete search window. Reopen its
+            # bounded citation through the current case-checked route.
+            reply = {"text": "Откройте цитату из сохранённого источника.",
+                     "mode": "retrieval", "sources": [dict(p, text=p.get("text", "")[:600]) for p in reply["sources"]]}
+        history.append({"question": row["question"], **reply})
+    return history
+
+
+def case_citation(db, row, doc, number):
+    if not diagnosed_case(db, row["id"]):
+        raise RequestError(404, "Цитаты из библиотеки доступны для проверок из парка. Откройте проверку машины.")
+
+    def issued():
+        # An answer to the most recent question gives the best excerpt for
+        # pages covering several specifications. Never search the input library
+        # of uncited pages or accept a caller-supplied quote or search term.
+        for saved in db.execute("SELECT answer FROM turns WHERE case_id=? ORDER BY id DESC", (row["id"],)):
+            reply = json.loads(saved["answer"])
+            for page in reply.get("sources", []):
+                yield page, reply.get("original_text") or reply.get("text", "")
+        ticket = json.loads(row["ticket"] or "null") or {}
+        for page in ticket.get("body", {}).get("sources", []):
+            yield page, ""
+        analysis = json.loads(row["analysis"])
+        for page in [*analysis.get("sources", []), *analysis.get("ticket_sources", [])]:
+            yield page, ""
+
+    for page, answer in issued():
+        if doc not in corpus.DOCS or page.get("doc_id") != doc or page.get("pdf_page") != number:
+            continue
+        try:
+            excerpt = corpus.citation_excerpt(doc, number, page["title"] + " " + page["text"], answer)
+        except (OSError, sqlite3.DatabaseError):
+            excerpt = None
+        if not excerpt:
+            raise RequestError(503, "Дословный фрагмент этой страницы недоступен на стенде.")
+        return {"doc_id": doc, "manual": corpus.DOCS[doc][1], "pdf_page": number,
+                "title": page["title"], "quote": excerpt}
+    raise RequestError(404, "Эта страница не была указана в источниках данного разбора.")
+
+
+def case_analysis(row):
+    analysis = json.loads(row["analysis"])
+    report = json.loads(row["report"])
+    if (("ticket_block_reason" not in analysis and engine.verdict_status(report))
+            or (engine.needs_new_recording(report) and not analysis.get("repeat_required")
+                and analysis.get("status") != "model_mismatch")):
+        return engine.analyze(report, json.loads(row["pages"]))
+    return analysis
+
+
+def reviewed_ticket(db, row, report, analysis):
+    ticket = json.loads(row["ticket"] or "null")
+    if (ticket and ticket["status"] == "draft" and ticket.get("schema_version", 1) < 2
+            and report.get("status") == "anomaly" and not analysis.get("ticket_block_reason")
+            and db.execute("SELECT 1 FROM audit WHERE case_id=? AND tool='diagnose' LIMIT 1", (row["id"],)).fetchone()):
+        order_delivery.attach_packet(ticket, report, analysis)
+        ticket["body"].update(reason=analysis["summary"], risks=analysis["risks"], limitations=analysis["limitations"])
+        ticket["schema_version"] = 2
+    return ticket
 
 
 def snapshot(db, row):
-    return dict(id=row["id"], created_at=row["created"], report=json.loads(row["report"]),
-                analysis=json.loads(row["analysis"]), ticket=json.loads(row["ticket"] or "null"),
+    report, analysis = json.loads(row["report"]), case_analysis(row)
+    return dict(id=row["id"], created_at=row["created"], report=report,
+                analysis=analysis, ticket=reviewed_ticket(db, row, report, analysis),
                 messages=turns(db, row["id"]), delivery=json.loads(row["delivery"] or "null"))
+
+
+def fleet_view():
+    vehicles = neuro_api.fleet()
+    for vehicle in vehicles:
+        for check in vehicle["sessions"]:
+            status = engine.verdict_status(check, vehicle["engine_model"])
+            if status in {"check_failed", "model_mismatch"}:
+                message = ("Запись отклонена. Для оценки двигателя повторите запись." if status == "check_failed"
+                           else "Тип отклонения не соответствует двигателю. Сверьте результат с карточкой машины.")
+                check.update(status=status, anomaly_score=None, anomaly_title=None, description=message)
+    return vehicles
 
 
 def vehicle_history(db, owner, asset):
@@ -126,12 +209,12 @@ def vehicle_history(db, owner, asset):
         state = {"delivered": "зарегистрирована в ТОиР", "rejected": "ТОиР отклонила заявку",
                  "pending": "ожидает сверки с ТОиР"}.get(receipt.get("status"))
         state = state or {"confirmed": "подтверждена механиком", "draft": "черновик"}.get(t.get("status"))
-        previous.append({"id": res["id"], "created_at": res["created"], "summary": json.loads(res["analysis"])["summary"],
+        previous.append({"id": res["id"], "created_at": res["created"], "summary": case_analysis(res)["summary"],
                          "session_id": r.get("session_id"), "ticket_id": t.get("id"),
                          "ticket_created_at": t.get("created_at"), "ticket_status": t.get("status"),
                          "ticket_state_label": state, "delivery_status": receipt.get("status"),
                          "receipt_id": receipt.get("receipt_id")})
-    sessions = next((v["sessions"] for v in neuro_api.fleet() if v["vehicle_id"] == asset), [])
+    sessions = next((v["sessions"] for v in fleet_view() if v["vehicle_id"] == asset), [])
     return {"asset_id": asset, "cases": previous, "sessions": sessions}
 
 
@@ -143,7 +226,8 @@ def _history_score(check):
 
 
 def _check_line(check):
-    status = {"normal": "норма", "anomaly": "отклонение", "check_failed": "сбой записи"}.get(check["status"], "нет вердикта")
+    status = {"normal": "норма", "anomaly": "отклонение", "check_failed": "сбой записи",
+              "model_mismatch": "расхождение данных"}.get(check["status"], "нет вердикта")
     score = _history_score(check)
     value = "индекс не рассчитан" if score is None else "индекс " + str(score).replace(".", ",")
     title = check.get("anomaly_title") if check["status"] == "anomaly" else None
@@ -154,6 +238,7 @@ def _compare_checks(checks, selected, report, question):
     if not selected:
         return ["В истории машины нет выбранного сеанса для сравнения."]
     current = {**selected, **{key: report[key] for key in ("status", "anomaly_score", "anomaly_title", "model_version") if key in report}}
+    current["status"] = engine.verdict_status(report) or selected["status"]
     successful = "успешн" in question
     previous = next((s for s in checks if s["checked_at"] < selected["checked_at"] and
                      (not successful or _history_score(s) is not None)), None)
@@ -214,6 +299,11 @@ def record_event(db, key, tool, outcome):
 
 def api(method, path, payload, owner):
     if method == "GET":
+        citation = re.fullmatch(r"/api/cases/([0-9a-f]{16})/citation/([a-z0-9-]{1,40})/([1-9]\d{0,4})", path)
+        if citation:
+            case_id, doc, page = citation.groups()
+            with closing(connect()) as db:
+                return 200, case_citation(db, case_row(db, owner, case_id), doc, int(page))
         if path == "/api/health":
             with closing(connect()) as db:
                 db.execute("SELECT 1")
@@ -223,7 +313,7 @@ def api(method, path, payload, owner):
             with closing(connect()) as db:
                 return 200, vehicle_history(db, owner, history_path.group(1))
         if path == "/api/fleet":
-            return 200, {"vehicles": neuro_api.fleet(), "modes": neuro_api.modes()}
+            return 200, {"vehicles": fleet_view(), "modes": neuro_api.modes()}
         if path == "/api/demo":
             return 200, {"report": engine.demo_report()}
     if not isinstance(payload, dict):
@@ -271,11 +361,11 @@ def api(method, path, payload, owner):
         if method == "GET" and action == "history":
             return 200, vehicle_history(db, owner, asset_id)
         if method == "POST" and action == "instruction":
-            return 200, engine.localize(json.loads(row["analysis"]), payload.get("language", "ru"))
+            return 200, engine.localize(case_analysis(row), payload.get("language", "ru"))
         if method == "POST" and action == "deliver":
             if not db.execute("SELECT 1 FROM audit WHERE case_id=? AND tool='diagnose' LIMIT 1", (key,)).fetchone():
                 raise RequestError(409, "Для передачи в ТОиР выполните диагностику машины из парка.")
-            delivery = order_delivery.deliver(db, key, report, json.loads(row["analysis"]))
+            delivery = order_delivery.deliver(db, key, report, case_analysis(row))
             record_event(db, key, "toir", delivery["status"])
             return (200 if delivery["status"] == "delivered" else 202), {"delivery": delivery}
         if method == "POST" and action == "chat":
@@ -292,7 +382,7 @@ def api(method, path, payload, owner):
             if tool == "diagnose" and not (report.get("vehicle_id") and report.get("session_id")):
                 tool = "manual"
             def read_manual():
-                return engine.answer(report, pages, question.strip(), calls=model_calls, history=[
+                return engine.answer(report, pages, question.strip(), calls=model_calls, include_fulltext=diagnosed_case(db, key), history=[
                     entry for turn in history[-8:] for entry in (
                         {"role": "user", "content": turn["question"]},
                         {"role": "assistant", "text": turn.get("original_text") or turn["text"], "sources": turn["sources"]})])
@@ -302,7 +392,12 @@ def api(method, path, payload, owner):
                         "case_id": case["id"], "mode": "report"}
             def make_draft():
                 _, result = api("POST", f"/api/cases/{key}/draft", {}, owner)
-                return {"text": "Черновик " + result["ticket"]["id"] + " готов. Проверьте работы в разделе «Заявка ТОиР».",
+                ticket = result["ticket"]
+                text = f"Заявка {ticket['id']} уже подтверждена." if ticket["status"] == "confirmed" else (
+                    f"Черновик {ticket['id']} готов. Проверьте работы и выберите приоритет перед подтверждением.")
+                if report.get("signal_quality") == "warning":
+                    text += " У записи есть замечания к качеству. Для передачи требуется отдельное подтверждение предупреждения."
+                return {"text": text,
                         "sources": [], "mode": "draft", **result}
             def history_summary():
                 h = vehicle_history(db, owner, asset_id)
@@ -322,15 +417,15 @@ def api(method, path, payload, owner):
             with db:
                 db.execute("BEGIN IMMEDIATE")
                 row = case_row(db, owner, key)
-                ticket = json.loads(row["ticket"] or "null")
+                a = case_analysis(row)
+                ticket = reviewed_ticket(db, row, report, a)
+                delivery = json.loads(row["delivery"] or "null") or {}
+                if not ticket or ticket["status"] != "confirmed":
+                    order_delivery.check_admissible(report, a)
                 if action == "draft" and ticket is None:
-                    a = json.loads(row["analysis"])
-                    report = json.loads(row["report"])
-                    if report.get("status") in {"normal", "check_failed"}:
-                        raise RequestError(409, "Заявка на дефектовку доступна при выявленном отклонении.")
                     asset = report.get("vehicle") or report.get("asset_id") or report.get("vehicle_id")
                     ticket = {"id": "DM-" + key[:10].upper(), "status": "draft",
-                              "created_at": now(), "schema_version": 1,
+                              "created_at": now(), "schema_version": 2,
                               "body": {"case_id": key, "model": a["model"], "reason": a["summary"],
                                        "request_type": "Дефектовка ДВС",
                                        "asset_id": asset if isinstance(asset, (str, int)) else None,
@@ -340,10 +435,25 @@ def api(method, path, payload, owner):
                                        "sources": a["sources"], "limitations": a["limitations"]}}
                     if report.get("status") == "anomaly" and db.execute(
                             "SELECT 1 FROM audit WHERE case_id=? AND tool='diagnose' LIMIT 1", (key,)).fetchone():
-                        ticket["toir_payload"] = order_delivery.payload_for(report, a)
+                        order_delivery.attach_packet(ticket, report, a)
                 if action == "confirm":
+                    if delivery.get("status") not in {"delivered", "pending"}:
+                        order_delivery.check_admissible(report, a)
                     if ticket is None or payload.get("ticket_id") != ticket["id"]:
                         raise RequestError(409, "Сначала откройте актуальный черновик.")
+                    packet = ticket.get("toir_payload")
+                    if "urgency" in payload:
+                        urgency = payload["urgency"]
+                        if not isinstance(urgency, str) or urgency not in order_delivery.PRIORITIES or not packet:
+                            raise RequestError(422, "Выберите один из приоритетов ТОиР: high, medium или low.")
+                        if ticket["status"] == "confirmed" and urgency != packet["urgency"]:
+                            raise RequestError(409, "Приоритет подтверждённой заявки уже зафиксирован.")
+                        packet["urgency"] = urgency
+                    if report.get("signal_quality") == "warning" and not ticket.get("warning_acknowledged") and delivery.get("status") not in {"delivered", "pending"}:
+                        order_delivery.check_admissible(report, a)
+                        if payload.get("acknowledge_warning") is not True:
+                            raise RequestError(409, "Сначала подтвердите предупреждение о качестве записи.")
+                        ticket["warning_acknowledged"] = True
                     if ticket["status"] == "draft":
                         ticket.update(status="confirmed", confirmed_at=now())
                 db.execute("UPDATE cases SET ticket=? WHERE id=?", (encode(ticket), key))
@@ -358,9 +468,26 @@ def api(method, path, payload, owner):
         raise RequestError(405, "Метод недоступен.")
 
 
+def public_source_links(value):
+    # Saved analyses, turns and ticket exports can predate the private reader.
+    if isinstance(value, list):
+        for item in value:
+            public_source_links(item)
+    elif isinstance(value, dict):
+        for key in ("sources", "ticket_sources"):
+            for page in value.get(key, []):
+                if page.get("doc_id") in corpus.DOCS and type(page.get("pdf_page")) is int:
+                    page["url"] = f"/manuals/{page['doc_id']}.pdf#page={page['pdf_page']}"
+                    page.pop("source_url", None)
+        for key in ("analysis", "ticket", "body", "messages", "steps"):
+            if key in value:
+                public_source_links(value[key])
+
+
 def dispatch(method, path, payload, owner):
     try:
         status, obj = api(method, path, payload, owner)
+        public_source_links(obj)
     except (RequestError, order_delivery.DeliveryError, neuro_api.NeuroError) as exc:
         status, obj = exc.status, {"error": str(exc)}
     except (ValueError, RecursionError) as exc:
@@ -370,6 +497,9 @@ def dispatch(method, path, payload, owner):
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
+        self.respond()
+
+    def do_HEAD(self):
         self.respond()
 
     def do_POST(self):
@@ -387,22 +517,6 @@ class Handler(BaseHTTPRequestHandler):
         attachment = None
         content_range = None
         try:
-            if self.command == "GET" and path.startswith("/manuals/"):
-                target = web_file(path)
-                if not target or not target.is_file():
-                    raise RequestError(404, "Руководство отсутствует на этом стенде.")
-                self.send_response(200)
-                self.send_header("Content-Type", "application/pdf")
-                self.send_header("Content-Length", str(target.stat().st_size))
-                self.send_header("X-Content-Type-Options", "nosniff")
-                self.send_header("Cache-Control", "private, max-age=3600")
-                self.end_headers()
-                try:
-                    with target.open("rb") as stream:
-                        shutil.copyfileobj(stream, self.wfile, length=128 * 1024)
-                except (ConnectionResetError, BrokenPipeError):
-                    pass
-                return
             if path.startswith("/api/"):
                 data = {}
                 if self.command == "POST":
@@ -416,7 +530,7 @@ class Handler(BaseHTTPRequestHandler):
                 body = encode(obj).encode()
                 if status == 200 and path.endswith("/ticket.json"):
                     attachment = obj["id"] + ".json"
-            elif self.command == "GET":
+            elif self.command in {"GET", "HEAD"}:
                 if path in OLD_LINKS:
                     self.send_response(308)
                     self.send_header("Location", OLD_LINKS[path])
@@ -470,7 +584,8 @@ class Handler(BaseHTTPRequestHandler):
         if attachment:
             self.send_header("Content-Disposition", f'attachment; filename="{attachment}"')
         self.end_headers()
-        self.wfile.write(body)
+        if self.command != "HEAD":
+            self.wfile.write(body)
 
 
 if __name__ == "__main__":

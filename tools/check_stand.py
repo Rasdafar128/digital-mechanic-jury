@@ -13,9 +13,6 @@ from urllib.request import build_opener, HTTPCookieProcessor, Request, urlopen
 
 
 ROOT = Path(__file__).resolve().parents[1]
-# Organizer's yamz-536_re_2016.pdf, physical page 173, from 007_хакатон_ИИ.zip.
-VALVE_MANUAL_SIZE = 6_708_993
-VALVE_MANUAL_SHA256 = "402bc070b9f63d9aab3058e44e8418fcfaf5b9198f7a22a4cc93d9bbef94a7c3"
 JURY_FILES = ("demo/pitch.mp4", "demo/demo.mp4", "demo/pitch.ru.vtt",
               "economics/request-cost.xlsx", "economics/unit-economics.xlsx", "submission/solution.pdf")
 
@@ -67,6 +64,26 @@ def verify_download(base, path, size, expected_digest):
     require(digest.hexdigest() == expected_digest, f"Содержимое {path} отличается от файла выпуска.")
 
 
+def verify_private_citation(stand, case_id):
+    page = stand.api(f"/api/cases/{case_id}/citation/ymz536-re/173")
+    quote = page.get("quote") or ""
+    require(page.get("doc_id") == "ymz536-re" and page.get("pdf_page") == 173 and page.get("manual")
+            and 0 < len(quote) <= 600 and re.search("клапан|зазор", quote, re.I),
+            "Для выбранной проверки не открылась короткая выдержка о клапанном механизме с листа 173.")
+    reader = stand.get_bytes("/manuals/ymz536-re.pdf?case=" + case_id, 2048)
+    require(b"<html" in reader.lower(), "Не открылась страница просмотра выдержки.")
+    # A fresh client must never receive the original file, including a byte range.
+    direct = Request(stand.base + "/manuals/ymz536-re.pdf", headers={"Range": "bytes=0-2047"})
+    try:
+        with urlopen(direct, timeout=15) as res:
+            data = res.read(2048)
+            require(res.headers.get_content_type() == "text/html" and b"<html" in data.lower(),
+                    "Прямая ссылка на руководство отдаёт файл вместо страницы просмотра.")
+    except HTTPError as exc:
+        with exc:
+            require(exc.code in (403, 404, 416), f"Прямая ссылка вернула неожиданный HTTP {exc.code}.")
+
+
 def verify_jury_materials(stand, answer):
     norm = re.compile(r"\bвпуск[а-яё]*\b(?:(?!выпуск)[^\d.\n]){0,90}0[,.]30\s*[–—-]\s*0[,.]40\s*мм", re.I)
     paragraphs = [line for line in answer["text"].splitlines() if norm.search(line)]
@@ -77,7 +94,6 @@ def verify_jury_materials(stand, answer):
                 and page.get("pdf_page") == 173 and page.get("url") == expected_url
                 for i, page in enumerate(answer["sources"], 1)),
             "У норматива впускных клапанов должна быть ссылка на физический лист 173 оригинального руководства ЯМЗ-536 на стенде.")
-    verify_download(stand.base, expected_url.split("#", 1)[0], VALVE_MANUAL_SIZE, VALVE_MANUAL_SHA256)
     for name in JURY_FILES:
         local = (ROOT / name).read_bytes()
         verify_download(stand.base, "/" + name, len(local), hashlib.sha256(local).hexdigest())
@@ -88,8 +104,8 @@ def verify_jury_materials(stand, answer):
             "Вызов модели для выбора выдержки не подтверждён токенами.")
     require(answer.get("mode") == "model" and answer.get("tool") == "manual",
             "Модель ответила, но выбор выдержки для контрольного вопроса не подтверждён.")
-    print("Без авторизации скачаны руководство, описание решения, оба ролика, субтитры и оба XLSX. "
-          f"Совпали SHA-256 всех файлов ({1 + len(JURY_FILES)}). "
+    print("Без авторизации скачаны описание решения, оба ролика, субтитры и оба XLSX. "
+          f"Совпали SHA-256 всех файлов ({len(JURY_FILES)}). "
           f"Модель выбрала выдержку ({evidence['prompt_tokens']} входных и {evidence['completion_tokens']} выходных токенов).")
 
 
@@ -107,6 +123,7 @@ def run(stand, register=False, jury=False):
     path = "/api/cases/" + case["id"]
     answer = stand.api(path + "/chat", {"question": "Какой зазор на впуске?"})
     require(any(s.get("pdf_page") == 173 for s in answer["sources"]), "В ответе нет ожидаемого листа PDF 173.")
+    verify_private_citation(stand, case["id"])
     if jury:
         verify_jury_materials(stand, answer)
     drive = stand.api(path + "/chat", {"question": "Можно ли своим ходом перегнать машину на базу?"})
@@ -117,7 +134,9 @@ def run(stand, register=False, jury=False):
     print("Открыты главная страница и парк из 50 машин. Для F01 в ответе указан лист 173. Проверен сбой записи.")
     if register:
         ticket = stand.api(path + "/draft", {})["ticket"]
-        stand.api(path + "/confirm", {"ticket_id": ticket["id"]})
+        confirmed = stand.api(path + "/confirm", {"ticket_id": ticket["id"], "acknowledge_warning": True, "urgency": "low"})["ticket"]
+        require(confirmed.get("warning_acknowledged") and confirmed.get("toir_payload", {}).get("urgency") == "low",
+                "В подтверждённой заявке не сохранились выбранный приоритет или предупреждение.")
         delivery = stand.api(path + "/deliver", {})["delivery"]
         require(delivery.get("status") == "delivered" and re.fullmatch(r"TKT-\d+", delivery.get("receipt_id") or ""),
                 "Не получена квитанция учебной ТОиР.")
@@ -125,7 +144,7 @@ def run(stand, register=False, jury=False):
         require(recorded.get("receipt_id") == delivery["receipt_id"], "Номер не сохранён в истории разбора.")
         exported = stand.api(path + "/ticket.json")
         require(exported.get("id") == ticket["id"] and exported.get("body", {}).get("case_id") == case["id"]
-                and exported.get("toir_payload") == ticket["toir_payload"] and exported.get("delivery") == delivery,
+                and exported.get("toir_payload") == confirmed["toir_payload"] and exported.get("delivery") == delivery,
                 "В скачанной заявке не совпали разбор, подтверждённый пакет ТОиР или квитанция.")
         print("Учебная ТОиР зарегистрировала заявку", delivery["receipt_id"])
 

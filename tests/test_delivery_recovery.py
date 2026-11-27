@@ -57,7 +57,8 @@ class DeliveryRecovery(unittest.TestCase):
             self.assertEqual(status, 201)
             path = "/api/cases/" + case["id"]
             _, draft = endpoint("POST", path + "/draft")
-            self.assertEqual(endpoint("POST", path + "/confirm", {"ticket_id": draft["ticket"]["id"]})[0], 200)
+            self.assertEqual(endpoint("POST", path + "/confirm", {"ticket_id": draft["ticket"]["id"],
+                                                                  "acknowledge_warning": True,"urgency":"low"})[0], 200)
             self.assertNotIn("delivery", endpoint("GET", path + "/ticket.json")[1])
             snapshot_only = patch("order_delivery.payload_for", side_effect=AssertionError("Must use the reviewed packet"))
             snapshot_only.start()
@@ -87,7 +88,7 @@ class DeliveryRecovery(unittest.TestCase):
             exported = endpoint("GET", path + "/ticket.json")[1]
             self.assertEqual(exported["delivery"], delivery)
             self.assertEqual(exported["body"]["case_id"], case["id"])
-            self.assertEqual(exported["toir_payload"], draft["ticket"]["toir_payload"])
+            self.assertEqual(exported["toir_payload"], {**draft["ticket"]["toir_payload"], "urgency":"low"})
             self.assertEqual(endpoint("POST", path + "/deliver")[1]["delivery"], delivery)
             self.assertEqual(requests, [("/tickets", exported["toir_payload"])])
 
@@ -96,6 +97,28 @@ class DeliveryRecovery(unittest.TestCase):
 
     def test_lost_receipt_keeps_pending_and_skips_resubmission(self):
         self.exercise(truncate=True)
+
+    def test_old_draft_is_reviewed_and_unverified_confirmed_work_cannot_be_sent(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
+                "DATA_DIR": directory, "ML_API_BASE_URL": "", "MOCK_ML_URL": ""}):
+            owner = "a" * 48
+            _, case, _ = dispatch("POST", "/api/diagnose", {"vehicle_id":"O658MX98", "session_id":"S-0063"}, owner)
+            path = "/api/cases/" + case["id"]
+            draft = dispatch("POST", path + "/draft", {}, owner)[1]["ticket"]
+            draft["schema_version"] = 1
+            draft["toir_payload"]["operations"] = ["Неподтверждённая работа"]
+            def save(ticket):
+                with closing(connect()) as db, db:
+                    db.execute("UPDATE cases SET ticket=? WHERE id=?", (json.dumps(ticket), case["id"]))
+            save(draft)
+            restored = dispatch("GET", path, {}, owner)[1]["ticket"]
+            self.assertEqual(restored["id"], draft["id"])
+            self.assertEqual(restored["schema_version"], 2)
+            self.assertNotEqual(restored["toir_payload"]["operations"], draft["toir_payload"]["operations"])
+            save({**draft, "status":"confirmed", "warning_acknowledged":True})
+            with patch("neuro_api.submit") as submit:
+                self.assertEqual(dispatch("POST", path + "/deliver", {}, owner)[0], 409)
+                submit.assert_not_called()
 
     def test_legacy_order_freezes_its_packet_before_retrying_a_rejection(self):
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
@@ -108,7 +131,7 @@ class DeliveryRecovery(unittest.TestCase):
             case = post("/api/diagnose", {"vehicle_id": "O658MX98", "session_id": "S-0063"})
             path = "/api/cases/" + case["id"]
             draft = post(path + "/draft")["ticket"]
-            ticket = post(path + "/confirm", {"ticket_id": draft["id"]})["ticket"]
+            ticket = post(path + "/confirm", {"ticket_id": draft["id"], "acknowledge_warning":True})["ticket"]
             expected = ticket.pop("toir_payload")
             with closing(connect()) as db, db:
                 db.execute("UPDATE cases SET ticket=? WHERE id=?", (json.dumps(ticket), case["id"]))

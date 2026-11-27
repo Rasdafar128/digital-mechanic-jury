@@ -100,7 +100,9 @@ async function record() {
     await nav('sources');
     const source = page.locator('.docgrid article').filter({hasText:'173'}).locator('button[data-source]').first();
     await click(source);
-    await pause(1700);
+    await page.locator('#source-excerpt').filter({hasText:/клапан|зазор/i}).waitFor();
+    await page.locator('#source-excerpt').scrollIntoViewIfNeeded();
+    await pause(2500);
     await click(page.locator('#detail-dialog [data-close]'));
     await nav('overview');
     await click(page.locator('#open-instruction'));
@@ -108,7 +110,12 @@ async function record() {
     await mark('Порядок проверки','Механик открывает инструкцию и готовит по ней черновик заявки.',3,page.locator('#detail-dialog'));
     await pause(1700);
     await click(page.locator('#instruction-prepare-ticket'));
-    await page.locator('#confirm-ticket').waitFor();
+    const urgency=page.locator('#ticket-urgency');
+    await urgency.scrollIntoViewIfNeeded();
+    await urgency.selectOption('low');
+    await mark('Приоритет и качество записи','Механик выбирает приоритет и учитывает предупреждение о помехах.',4,page.locator('.ticket-decision'));
+    await pause(1750);
+    await click(page.locator('#acknowledge-warning'));
     await pause(1100);
     await click(page.locator('#confirm-ticket'));
     const receipt=page.locator('.delivery').filter({hasText:/TKT-\d+/});
@@ -128,6 +135,11 @@ async function record() {
     await failed.getByRole('heading',{name:'Запишите двигатель повторно'}).waitFor();
     await mark('Сбой акустической проверки','При плохой записи помощник просит повторить проверку.',3,failed);
     await pause(2600);
+    await diagnose('Y652CK98','S-0132');
+    const mismatch=page.locator('.hero.invalid').filter({hasText:'Расхождение данных'});
+    await mismatch.getByRole('heading',{name:'Сверьте результат с карточкой машины'}).waitFor();
+    await mark('Несовместимый результат ML','Для бензинового двигателя вернулся дизельный тип отклонения. Оформление заявки заблокировано.',3,mismatch);
+    await pause(2750);
     await nav('fleet');
     await click(page.locator('[data-fleet-filter=quarantine]'));
     await click(page.locator('[data-fleet-history]').first());

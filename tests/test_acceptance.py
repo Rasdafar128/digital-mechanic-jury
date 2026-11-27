@@ -89,7 +89,16 @@ class JudgeWorkflow(unittest.TestCase):
             self.assertEqual(draft["tool"], "draft")
             ticket = draft["ticket"]
             self.assertTrue(all(p["pdf_page"] >= 1 for p in ticket["toir_payload"]["references"]))
-            self.assertEqual(web.post(path + "/confirm", json={"ticket_id": ticket["id"]}).status_code, 200)
+            confirm = {"ticket_id": ticket["id"]}
+            self.assertEqual(web.post(path + "/confirm", json=confirm).status_code, 409)
+            self.assertEqual(web.post(path + "/confirm", json={**confirm,"acknowledge_warning": "true"}).status_code, 409)
+            self.assertEqual(web.post(path + "/confirm", json={**confirm,"acknowledge_warning":True,"urgency":"urgent"}).status_code, 422)
+            confirmed = web.post(path + "/confirm", json={**confirm,"acknowledge_warning":True,"urgency":"low"})
+            self.assertEqual(confirmed.status_code, 200)
+            self.assertEqual(confirmed.json()["ticket"]["toir_payload"]["urgency"], "low")
+            self.assertTrue(confirmed.json()["ticket"]["warning_acknowledged"])
+            self.assertEqual(web.post(path + "/confirm", json={**confirm, "urgency":"high"}).status_code,409)
+            self.assertEqual(web.post(path + "/confirm", json=confirm).json()["ticket"]["toir_payload"]["urgency"],"low")
             receipt = web.post(path + "/deliver", json={}).json()["delivery"]
             self.assertRegex(receipt["receipt_id"], "^TKT-")
             self.assertEqual(receipt, web.post(path + "/deliver", json={}).json()["delivery"])
@@ -108,3 +117,9 @@ class JudgeWorkflow(unittest.TestCase):
             normal_path, normal = diagnose(vehicle["vehicle_id"], session["session_id"])
             self.assertEqual(normal["report"]["status"], "normal")
             self.assertEqual(web.post(normal_path + "/draft", json={}).status_code, 409)
+            mismatch_path, mismatch = diagnose("Y652CK98","S-0132")
+            self.assertEqual(mismatch["analysis"]["status"],"model_mismatch")
+            for channel in ("draft","chat","confirm","deliver"):
+                data = {"question":"Создай заявку на дефектовку"} if channel=="chat" else {}
+                self.assertEqual(web.post(mismatch_path+"/"+channel,json=data).status_code,409,channel)
+            self.assertEqual(calls.count("/tickets"),1)

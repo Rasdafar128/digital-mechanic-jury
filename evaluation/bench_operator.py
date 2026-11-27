@@ -84,7 +84,7 @@ def run(repeats=20):
             )
             draft = step("/draft")
             ticket = re.search(r"DM-[A-F0-9]{10}", draft).group()
-            assert "TKT-" in step("/confirm " + ticket)
+            assert "TKT-" in step("/confirm " + ticket + " medium согласен")
             assert step("/export")["ticket"]["status"] == "confirmed"
             assert "Повторите запись" in step("/check P456AT178 S-0003")
             elapsed.append((time.perf_counter() - before) * 1000)

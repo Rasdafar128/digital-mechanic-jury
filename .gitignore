@@ -11,3 +11,8 @@ DigitalMechanic.zip
 
 operations/
 .ruff_cache/
+
+/corpus_index.json.gz
+/reference_pages.json
+/curation.txt
+**/manuals_fts.sqlite3

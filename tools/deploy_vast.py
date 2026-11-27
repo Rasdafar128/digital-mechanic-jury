@@ -23,9 +23,9 @@ import time
 
 FILES = (
     "server.py", "engine.py", "mechanic_languages.py", "agent_tools.py", "order_delivery.py",
-    "neuro_api.py", "model_client.py", "corpus.py", "reference_pages.json", "corpus_index.json.gz",
+    "neuro_api.py", "model_client.py", "corpus.py",
     "fixtures/vehicles.json", "fixtures/fault_types.json",
-    "static/index.html", "static/style.css", "static/app.js", "static/fleet.js",
+    "static/index.html", "static/citation.html", "static/style.css", "static/app.js", "static/fleet.js",
     "fastapi_app.py", "runtime_stack.py", "vendor/neurodvs/mock_ml/app.py",
     "vendor/neurodvs/mock_toir/app.py", "vendor/neurodvs/mock_ml/__init__.py",
     "vendor/neurodvs/mock_toir/__init__.py", "vendor/neurodvs/requirements.txt",
@@ -36,7 +36,7 @@ FILES = (
 PRIVATE = (
     "ЯМЗ_236_руководство по эксплуатации.pdf", "ЯМЗ_236_руководство по РЕМОНТУ.pdf",
     "yamz-536_re_2016.pdf", "yamz-536_rk_2013.pdf", "zmz-5234_rk_2025.pdf",
-    "zmz-40904-40905_rk_2025.pdf", "manuals_fts.sqlite3",
+    "zmz-40904-40905_rk_2025.pdf", "manuals_fts.sqlite3", "corpus_index.json.gz", "reference_pages.json", "curation.txt",
 )
 BASE = Path("/workspace/digital-mechanic")
 ENV_KEYS = {"MODEL_BASE_URL", "MODEL_ID", "MODEL_API_KEY", "MANUALS_FILE", "COOKIE_SECURE",
@@ -433,7 +433,7 @@ def activate(base, release):
 
 def complete_manuals(stage, previous, metadata):
     if set(metadata) != set(PRIVATE):
-        raise ValueError("Ожидались шесть PDF и индекс FTS.")
+        raise ValueError("Ожидались шесть PDF, проверенные карточки и поисковые индексы.")
     for name in PRIVATE:
         path = stage / name
         if not path.is_file():
@@ -485,7 +485,7 @@ def upload():
     parser.add_argument("port", type=int, help="SSH port")
     parser.add_argument("--control-path", help="Сокет существующего SSH ControlMaster")
     parser.add_argument("--with-manuals", action="store_true",
-                        help="Загрузить на свой инстанс шесть PDF и локальный индекс из inputs/")
+                        help="Загрузить на свой инстанс частный комплект руководств и индексов из inputs/")
     parser.add_argument("--hostvds", action="store_true", help="Установить изолированную службу HostVDS на порте 18080")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*@[a-zA-Z0-9][a-zA-Z0-9.-]*", args.target) or not 1 <= args.port <= 65535:

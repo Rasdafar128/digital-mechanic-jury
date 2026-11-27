@@ -51,10 +51,15 @@ class ManualInstall(unittest.TestCase):
 
     def test_unreadable_full_corpus_keeps_curated_answers_available(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {"MANUALS_DIR": temp}):
+            import gzip
+            import json
+            record = {"fault_code": "N01", "pdf_page": 320, "page": 319, "doc_id": "ymz536-rk",
+                      "title": "Учебная таблица", "text": "Учебная проверка крышек коренных подшипников", "tags": ["крышки", "коренные", "подшипники"]}
+            (Path(temp) / "corpus_index.json.gz").write_bytes(gzip.compress(json.dumps([record]).encode()))
             (Path(temp) / corpus.DOCS["ymz536-rk"][0]).touch()
             (Path(temp) / "manuals_fts.sqlite3").touch()
             with patch("corpus.os.access", return_value=False):
                 results = corpus.search("ЯМЗ-536", question="момент затяжки крышек коренных подшипников")
                 self.assertIn(320, [p["pdf_page"] for p in results])
-                self.assertTrue(all("url" not in p for p in results))
+                self.assertTrue(all(p["url"] == "/manuals/ymz536-rk.pdf#page=320" for p in results))
                 self.assertEqual(corpus.search("ЯМЗ-536", question="радиостанция"), [])

@@ -122,10 +122,8 @@ class TestMechanic(unittest.TestCase):
     @unittest.skipUnless(shutil.which("pdftotext"), "Для проверки PDF нужен Poppler.")
     def test_second_engine_pdf_table_extraction(self):
         from tools.import_manual import extract
-        # Local typeset extract of a real two-column table, printed page 52.
-        # Original: td.eag.su/files/1067-2325/dvigateli-yamz-236m2-yamz-238m2-rukovodstvo-po-ekspluatatsii-236-3902150-b-re.pdf
-        fixture = Path(__file__).parent / "fixtures" / "manual-excerpt.pdf"
-        records = extract(fixture, "ЯМЗ-236М2", "236-3902150-Б РЭ", 1, 1, 51)
+        fixture = Path(__file__).parent / "fixtures" / "training-table.pdf"
+        records = extract(fixture, "ЯМЗ-236М2", "Учебная таблица команды", 1, 1, 51)
         pages = [engine.validate_page(raw) for raw in records]
         self.assertNotIn("facts", pages[0])
         r = {"engine_model": "ЯМЗ-236М2", "readings": [
@@ -133,12 +131,12 @@ class TestMechanic(unittest.TestCase):
         ]}
         analysis = engine.analyze(r, pages + self.pages)
         self.assertEqual([p["page"] for p in analysis["sources"]], [52])
-        self.assertEqual(analysis["causes"], ["Нарушена регулировка клапанного механизма [1]"])
+        self.assertEqual(analysis["causes"], ["Сбит учебный маркер клапанного механизма [1]"])
         self.assertIn("клапанном механизме [1]", analysis["actions"][0])
-        self.assertNotIn("манометр", str(analysis["causes"]))
+        self.assertNotIn("датчик", str(analysis["causes"]))
         answer = engine.answer(r, pages, "Что проверить при стуке клапанного механизма?")
         self.assertEqual(answer["text"], analysis["actions"][0])
-        self.assertEqual(answer["sources"][0]["source"], "236-3902150-Б РЭ")
+        self.assertEqual(answer["sources"][0]["source"], "Учебная таблица команды")
 
     def test_manual_import(self):
         page = {"source": "Тестовый журнал", "title": "Контроль фаз", "page": 8,

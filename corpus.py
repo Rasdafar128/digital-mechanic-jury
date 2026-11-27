@@ -38,6 +38,8 @@ TOPICS = {
   "N02": "момент затяжки шатунных болтов гаек крышек шатунов крепления доворот",
   "N03": "аварийное давление масла лампа лампы лампочка контрольная индикатор сигнализатор загорается срабатывает порог срабатывания датчика",
   "N04": "клапанный зазор регулировка проверка холодный горячий двигатель температура после остановки",
+  "N05": "сопоставление рабочего давления масла",
+  "N06": "сопоставление момента затяжки при сборке",
 }
 
 
@@ -75,14 +77,57 @@ def manual_file(docid):
 def link(page, model):
     p = dict(page, model=model)
     doc = p['doc_id']
-    if manual_file(doc):
+    if doc in DOCS:
         p['url'] = '/manuals/'+doc+'.pdf#page='+str(p['pdf_page'])
     return p
 
 
-@lru_cache(maxsize=1)
+def _bounded_excerpt(rows, source_text, answer_text=""):
+    reference = words(source_text)
+    answer = words(answer_text)
+    numbers = set(re.findall(r"\d+[.,]\d+|\d{2,}", answer_text or source_text))
+    best, best_score = None, -1
+    for (body,) in rows:
+        # Prefer contiguous lines to keep the columns and captions together.
+        offsets = [0, *(m.end() for m in re.finditer(r"\n", body))]
+        for start in offsets:
+            excerpt = body[start:start + 600]
+            if start + len(excerpt) < len(body):
+                end = excerpt.rfind("\n")
+                if end < 200:
+                    end = excerpt.rfind(" ")
+                if end > 0:
+                    excerpt = excerpt[:end]
+            excerpt = excerpt.strip()
+            if not excerpt:
+                continue
+            terms = words(excerpt)
+            values = set(re.findall(r"\d+[.,]\d+|\d{2,}", excerpt))
+            score = len(reference & terms) + 2 * len(answer & terms) + 8 * len(numbers & values)
+            if score > best_score:
+                best, best_score = excerpt, score
+    return best
+
+
+def citation_excerpt(doc, number, source_text, answer_text=""):
+    """Select one exact, bounded passage on an already authorized physical page."""
+    index = data_dir() / "manuals_fts.sqlite3"
+    if doc not in DOCS or not index.is_file():
+        return None
+    with closing(sqlite3.connect(index.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        rows = db.execute("SELECT body FROM passages WHERE doc=? AND pdf=? ORDER BY rowid", (doc, number))
+        return _bounded_excerpt(rows, source_text, answer_text)
+
+
 def cards():
-    with gzip.open(ROOT/'corpus_index.json.gz','rt',encoding='utf8') as file:
+    return _read_cards(data_dir() / 'corpus_index.json.gz')
+
+
+@lru_cache(maxsize=2)
+def _read_cards(path):
+    if not path.is_file():
+        return []
+    with gzip.open(path, 'rt', encoding='utf8') as file:
         return json.load(file)
 
 
@@ -119,6 +164,10 @@ def _extra(model, question, needed):
             body = _applicable_excerpt(doc, n, body, terms)
             if not body:
                 continue
+            if len(body) > 600:
+                body = _bounded_excerpt([(body,)], question)
+                if not body or not terms <= words(body):
+                    continue
             src = DOCS[doc][1]
             result.append(link({'doc_id':doc,'source':src,'page':n,'pdf_page':n,'title':'Фрагмент руководства',
                                 'text':body,'facts':[],'tags':[],'fault_code':''},model))
@@ -126,7 +175,7 @@ def _extra(model, question, needed):
     return result
 
 
-def search(model, fault_code=None, question='', limit=4):
+def search(model, fault_code=None, question='', limit=4, include_fulltext=True):
     model = model_name(model)
     limit = max(0,min(12,int(limit)))
     if not model or not limit:
@@ -148,8 +197,8 @@ def search(model, fault_code=None, question='', limit=4):
             continue
         code = p['fault_code']
         if fault_code and code != fault_code: continue
-        if code == 'N04' and not fault_code:
-            # The conditions for measuring clearance cannot answer a request for its size.
+        if code in {'N04', 'N05', 'N06'} and not fault_code:
+            # Conditions and paired references are explicitly requested by the domain layer.
             continue
         if code == 'N03' and not fault_code:
             if not {'давле', 'масла'} <= query or not query.intersection({'лампа', 'лампы', 'лампо', 'сигна', 'индик', 'авари'}):
@@ -164,7 +213,7 @@ def search(model, fault_code=None, question='', limit=4):
     if fault_code:
         return result
     # Specific full-text queries can reach pages beyond the compact release index.
-    exact = _extra(model,question,limit)
+    exact = _extra(model,question,limit) if include_fulltext and query else []
     if not candidates and not exact:
         return []
     strong = [link(p,model) for score,p in candidates if score >= max(2,len(query)//2)]

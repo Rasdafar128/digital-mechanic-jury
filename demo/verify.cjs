@@ -111,6 +111,8 @@ async function verifyHistoryTicket(page, receipt) {
     assert.equal(packet.toir_payload.session_id,'S-0063');
     assert.equal(packet.delivery.status,'delivered');
     assert.equal(packet.delivery.receipt_id,receipt);
+    assert.equal(packet.toir_payload.urgency,'low');
+    assert.equal(packet.warning_acknowledged,true);
     await page.locator('[data-nav=fleet]').click();
     await openHistory();
     await page.locator('[data-history-case="'+draft.id+'"]').click();
@@ -239,6 +241,13 @@ async function verify(browser, viewport) {
     await nav('ticket');
     assert.equal(await page.locator('#prepare-ticket').count(),0);
 
+    await page.goto(base+'/?vehicle=Y652CK98&check=S-0132');
+    await page.locator('.hero.invalid').filter({hasText:'Расхождение данных'}).waitFor();
+    assert.equal(await page.locator('.hero .fault-code, #open-instruction').count(),0);
+    await nav('ticket');
+    await page.getByRole('heading',{name:'Заявка недоступна'}).waitFor();
+    assert.equal(await page.locator('#prepare-ticket, #confirm-ticket, #deliver-ticket').count(),0);
+
     for (const [id,expected] of [['S-0001','Норма'], ['S-0003','Сбой проверки'], ['S-0063','Отклонение']]) {
       await page.goto(base+'/?vehicle='+(id==='S-0063'?'O658MX98':'P456AT178')+'&check='+id);
       await page.locator('.hero').waitFor();
@@ -253,11 +262,27 @@ async function verify(browser, viewport) {
     assert.match(await answer.innerText(),/0[,.]3/);
     await answer.locator('[data-chat-source]').first().click();
     await page.locator('#detail-dialog[open]').waitFor();
-    const pdf = await page.locator('#detail-content a').getAttribute('href');
-    assert.match(pdf,/^\/manuals\/.+#page=\d+$/);
-    const manual = await context.request.get(base + pdf.split('#')[0],{headers:{Range:'bytes=0-4'}});
-    assert.ok([200,206].includes(manual.status()));
-    assert.equal((await manual.body()).subarray(0,5).toString('ascii'),'%PDF-');
+    const sourceLink=page.getByRole('link',{name:'Сверить с руководством'});
+    const href=await sourceLink.getAttribute('href');
+    const ref=href.match(/^\/manuals\/([a-z0-9-]+)\.pdf\?case=([0-9a-f]{16})#page=(\d+)$/);
+    assert(ref,href);
+    const endpoint='/api/cases/'+ref[2]+'/citation/'+ref[1]+'/'+ref[3];
+    const quoted=await context.request.get(base+endpoint);
+    assert.equal(quoted.status(),200);
+    const citation=await quoted.json();
+    assert(citation.quote.length>0 && citation.quote.length<=600);
+    assert.equal(citation.pdf_page,Number(ref[3]));
+    await page.waitForFunction(quote=>document.querySelector('#source-excerpt')?.textContent===quote,citation.quote);
+    const [reader]=await Promise.all([context.waitForEvent('page'),sourceLink.click()]);
+    await reader.waitForFunction(quote=>document.body.innerText.replace(/\s+/g,' ').includes(quote.replace(/\s+/g,' ')),citation.quote);
+    await reader.close();
+    const fresh=await browser.newContext();
+    try {
+      const direct=await fresh.request.get(base+'/manuals/'+ref[1]+'.pdf',{headers:{Range:'bytes=0-2047'}});
+      assert([403,404,416].includes(direct.status())||['text/html','text/html; charset=utf-8'].includes(direct.headers()['content-type']));
+      assert(!(await direct.body()).subarray(0,5).equals(Buffer.from('%PDF-')));
+      assert.equal((await fresh.request.get(base+endpoint)).status(),404);
+    }finally{await fresh.close();}
     await page.locator('#detail-dialog [data-close]').click();
     await page.getByRole('button',{name:'Можно ли своим ходом перегнать машину на базу?'}).click();
     await page.waitForFunction(()=>document.querySelectorAll('.message.assistant').length===2);
@@ -279,10 +304,23 @@ async function verify(browser, viewport) {
     for (const button of [risk.locator('button.ref').first(),references.locator('button').filter({hasText:'PDF с. 173'})]) {
       await button.click();
       await page.locator('#detail-dialog[open]').waitFor();
-      assert.equal(await page.locator('#detail-content a').getAttribute('href'),'/manuals/ymz536-re.pdf#page=173');
+      assert.equal(await page.locator('#detail-content a').getAttribute('href'),'/manuals/ymz536-re.pdf?case='+draftId+'#page=173');
       await page.locator('#detail-dialog [data-close]').click();
     }
-    await page.locator('#confirm-ticket').click();
+    const confirm=page.locator('#confirm-ticket');
+    assert(await confirm.isDisabled());
+    assert.equal(await page.locator('#acknowledge-warning').isChecked(),false);
+    await page.locator('.quality-warning').filter({hasText:'Запись с помехами'}).waitFor();
+    const urgency=page.locator('#ticket-urgency');
+    for(const [level,meaning] of [['high','до выпуска'],['medium','ближайшем ТО'],['low','следующей проверке']]){
+      await urgency.selectOption(level);
+      assert((await page.locator('#urgency-meaning').innerText()).includes(meaning));
+      assert.equal(JSON.parse(await page.locator('#ticket-wire').textContent()).urgency,level);
+    }
+    await page.locator('#acknowledge-warning').check();
+    const [confirmation]=await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/confirm')), confirm.click()]);
+    assert.equal(confirmation.request().postDataJSON().urgency,'low');
+    assert.equal(confirmation.request().postDataJSON().acknowledge_warning,true);
     await page.locator('.delivery').filter({hasText:/TKT-\d+/}).waitFor();
     const receipt = (await page.locator('.delivery').innerText()).match(/TKT-\d+/)[0];
     await verifySavedTicket(page,receipt);

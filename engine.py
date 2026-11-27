@@ -66,7 +66,8 @@ def validate_page(page):
 
 
 def demo_pages():
-    path = ROOT / "reference_pages.json"
+    from corpus import data_dir
+    path = data_dir() / "reference_pages.json"
     if not path.is_file():
         return []
     pages = []
@@ -400,7 +401,7 @@ def _identifiers(report):
     return vehicle, diagnosis
 
 
-def _corpus_pages(model, fault_code=None, question="", limit=4):
+def _corpus_pages(model, fault_code=None, question="", limit=4, include_fulltext=True):
     # The six-manual index is a separate deployment asset.
     try:
         from corpus import search
@@ -409,7 +410,7 @@ def _corpus_pages(model, fault_code=None, question="", limit=4):
             return []
         raise
     try:
-        return search(model, fault_code=fault_code, question=question, limit=limit)
+        return search(model, fault_code=fault_code, question=question, limit=limit, include_fulltext=include_fulltext)
     except FileNotFoundError as exc:
         if exc.filename and Path(exc.filename).name == "corpus_index.json.gz":
             return []
@@ -439,36 +440,90 @@ def _mock_status(report):
     return value if isinstance(value, str) and value in {"normal", "anomaly", "check_failed"} else None
 
 
+def verdict_status(report, model=None):
+    """Effective diagnostic outcome; the original Mock response stays intact."""
+    if report.get("signal_quality") == "bad":
+        return "check_failed"
+    raw = _mock_status(report)
+    if raw != "anomaly":
+        return raw
+    fuel = {"ямз236м2": "дизель", "ямз536": "дизель", "змз523410": "бензин",
+            "змз4090410": "бензин", "змз4090510": "бензин"}.get(_key(model or _inspection(report)[0]))
+    required = {"F08": "дизель", "F12": "бензин", "F13": "бензин"}.get(str(report.get("anomaly_type")))
+    return "model_mismatch" if fuel and required and fuel != required else raw
+
+
+RECHECK_MISMATCH = "Повторите проверку. Если расхождение сохраняется, проведите очную дефектовку по порядку автопарка."
+WARN_SIGNAL = "ML отметил сниженное качество сигнала. Учитывайте помехи при оценке результата проверки."
+WARNING_CONFIDENCE_MIN = 0.50
+REPEAT_WEAK_SIGNAL = ("При записи с помехами прототип использует рабочий порог уверенности ML 0,50. "
+                      "До получения нового результата заявку в ТОиР оформить нельзя.")
+
+
+def needs_new_recording(report):
+    confidence = _number(report.get("confidence"))
+    return (_mock_status(report) == "anomaly" and report.get("signal_quality") == "warning"
+            and confidence is not None and 0 <= confidence < WARNING_CONFIDENCE_MIN)
+
+
+def _mismatch_summary(report, model):
+    fault = _string(report.get("anomaly_type"), 12)
+    title = _string(report.get("anomaly_title"), 180)
+    label = f"{fault} «{title}»" if title else fault
+    return f"Расхождение данных: ML вернул {label}, но этот тип не применим к двигателю {model} из карточки ТС. Диагноз не установлен."
+
+
 def _mock_analysis(report, pages, model):
-    status = _mock_status(report)
+    status = verdict_status(report, model)
     vehicle, diagnosis = _identifiers(report)
     description = _string(report.get("description"), 1000)
+    # The raw report remains available. Role markers inside a free-text observation
+    # belong to the input data and must not become instructions to the mechanic.
+    description = re.split(r"(?:^|\s+)(?:system|assistant|инструкция для ассистента)\s*:",
+                           description, maxsplit=1, flags=re.I)[0].strip()
     code = _string(report.get("anomaly_type"), 12)
     result = {
         "model": model, "vehicle_id": vehicle, "diagnosis": diagnosis, "status": status,
-        "severity": {"check_failed": "unknown", "anomaly": "warning", "normal": "normal"}[status],
+        "severity": {"check_failed": "unknown", "model_mismatch": "unknown", "anomaly": "warning", "normal": "normal"}[status],
         "findings": [], "sources": [], "causes": [], "risks": [], "limitations": [], "actions": [],
+        "ticket_block_reason": None, "ticket_sources": [], "ticket_operations": [],
     }
     fields = (("anomaly_score", "Индекс аномалии"), ("confidence", "Уверенность ML"), ("signal_quality", "Качество записи"))
     for field, label in fields:
+        if status in {"check_failed", "model_mismatch"} and field != "signal_quality":
+            continue
         if report.get(field) is not None:
             result["findings"].append({"label": label, "value": report[field], "status": "unknown", "unit": "", "reference": ""})
+    if report.get("signal_quality") == "warning":
+        result["limitations"].append(WARN_SIGNAL)
     if status == "check_failed":
-        result.update(diagnosis="", summary="Запись отклонена. Состояние двигателя не оценено.", actions=[REPEAT])
-        if description:
+        result.update(diagnosis="", summary="Запись отклонена. Состояние двигателя не оценено.", actions=[REPEAT],
+                      ticket_block_reason="Для заявки нужны пригодная запись и подтверждение отклонения. Повторите запись.")
+        if description.startswith("Запись отбракована:") and report.get("status") == "check_failed":
             result["limitations"].append(description)
         return result
+    if status == "model_mismatch":
+        result.update(diagnosis="", summary=_mismatch_summary(report, model), actions=[RECHECK_MISMATCH],
+                      ticket_block_reason="Тип отклонения несовместим с двигателем из карточки ТС. Уточните результат диагностики до оформления заявки.")
+        return result
     if status == "normal":
-        result.update(diagnosis="", summary="ML-сервис не обнаружил признаков отклонения в записи.", actions=[CONTINUE])
+        result.update(diagnosis="", summary="ML-сервис не обнаружил признаков отклонения в записи.", actions=[CONTINUE],
+                      ticket_block_reason="Заявка на дефектовку доступна при выявленном отклонении.")
+        return result
+    if needs_new_recording(report):
+        confidence = format(_number(report["confidence"]), ".10g").replace(".", ",")
+        result.update(repeat_required=True, diagnosis="",
+                      summary=f"ML отметил возможное отклонение при помехах в записи. Уверенность ML {confidence}. Для вывода нужна новая запись.",
+                      actions=[REPEAT], ticket_block_reason=REPEAT_WEAK_SIGNAL)
         return result
     result["summary"] = f"ML-сервис выявил отклонение: {diagnosis or code or 'тип не указан'}."
     if description:
-        result["summary"] += " " + description
+        result["summary"] += " " + description + ("" if description.endswith((".", "!", "?", "…")) else ".")
     confidence = _number(report.get("confidence"))
     if confidence is not None and 0 <= confidence <= 1:
         result["summary"] += f" Уверенность ML: {confidence:.0%}."
     terms = _tokens(diagnosis)
-    corpus = _corpus_pages(model, fault_code=code or None)
+    corpus = _corpus_pages(model, fault_code=code or None, limit=12)
     # Fault codes are mock identifiers. Do not match unrelated causes by words
     # in the ML description when no supporting document covers that fault type.
     refs = _rank(pages, model, terms)
@@ -477,9 +532,19 @@ def _mock_analysis(report, pages, model):
     result["sources"] = selected
     for key, kind in (("causes", "cause"), ("risks", "risk"), ("actions", "action")):
         result[key] = _collect(selected, kind, terms)
-    if not result["actions"]:
-        result["actions"] = ["Передайте автомобиль механику для дефектовки."]
-    result["limitations"] = ["Тип отклонения получен от ML-сервиса. Конкретную причину подтверждают при дефектовке."]
+    for page in corpus:
+        if page.get("fault_code") != code or _key(page.get("model")) != _key(model):
+            continue
+        operations = [fact["text"] for fact in page.get("facts", []) if fact["kind"] == "action"]
+        if operations:
+            result["ticket_sources"].append(page)
+            index = len(result["ticket_sources"])
+            result["ticket_operations"].extend(f"{operation} [{index}]" for operation in operations)
+    if not result["ticket_operations"]:
+        result["ticket_block_reason"] = f"В руководстве на {model} не найдена подтверждённая процедура проверки или ремонта для «{diagnosis or code}»."
+        check_id = _string(report.get("session_id"), 80)
+        result["actions"] = [f"Передайте результат проверки {check_id} на очную дефектовку узла «{diagnosis or code}». Оформите дефектовку вне продукта по порядку автопарка."]
+    result["limitations"].append("Тип отклонения получен от ML-сервиса. Конкретную причину подтверждают при дефектовке.")
     if selected and not result["risks"]:
         result["limitations"].append("Подтверждённые последствия неисправности в выбранных фрагментах не указаны.")
     if not selected:
@@ -489,7 +554,7 @@ def _mock_analysis(report, pages, model):
 
 def analyze(report, pages):
     model, findings, labels = _inspection(report)
-    if _mock_status(report):
+    if _mock_status(report) or report.get("signal_quality") == "bad":
         return _mock_analysis(report, pages, model)
     vehicle, diagnosis = _identifiers(report)
     if diagnosis and diagnosis not in labels:
@@ -536,7 +601,7 @@ def _intent(question):
     q = question.lower().replace("ё", "е")
     if re.search(r"риск|опасн|грозит|последств|продолжа.{0,12}(работ|ехать|движ)", q):
         return "risk"
-    if re.search(r"давлен\w*\s+масла", q) and re.search(r"порог срабатывания|когда (?:загорается|срабатывает)", q):
+    if re.search(r"давлен\w*\s+масла", q) and re.search(r"порог срабатывания|когда (?:загорается|срабатывает)|должно быть", q):
         return "norm"
     if re.search(r"како\w*\s+(?:(?:должен\s+быть|допустим\w*)\s+)?прогиб|^прогиб\b", q):
         return "norm"
@@ -730,6 +795,8 @@ def _valve_conditions(report, model, question, history):
     if not pages:
         return None
     lines = [f"{fact['text']} [{i}]" for i, page in enumerate(pages, 1) for fact in page["facts"]]
+    if _key(model) == "ямз236м2" and {page["doc_id"] for page in pages} >= {"ymz236-re", "ymz236-rk"}:
+        lines.append("В указаниях РЭ и РК о времени после остановки есть противоречие. По согласованному с заказчиком правилу регулируйте зазоры на холодном двигателе. Выдержки по времени недостаточно для подтверждения охлаждения. Для конкретной модификации уточните порядок у производителя.")
     return {"text": "\n\n".join(lines), "sources": pages, "mode": "retrieval"}
 
 
@@ -741,7 +808,28 @@ def _strip_request_framing(question):
     return core.strip() or question
 
 
-def answer(report, pages, question, history=None, calls=None):
+def _paired_specifications(model, focus, intent, question):
+    """Read both reviewed editions for nominal oil pressure or cap assembly torque."""
+    if _key(model) != "ямз236м2" or intent != "norm":
+        return []
+    if {"давле", "масла"} <= focus <= _tokens("давление масла рабочее номинальные обороты прогретый двигателе мин"):
+        # The comparison covers nominal speed only. Arbitrary readings and
+        # speed values must not be interpreted as that operating condition.
+        if set(re.findall(r"\d+", question)) - {"2100"}:
+            return []
+        code = "N05"
+    elif {"корен", "подши", "крышка", "затяж"} <= focus <= _tokens(
+            "момент затяжки болты болтов крепления крышек коренных подшипников вертикальных сборка при сборке"):
+        code = "N06"
+    else:
+        return []
+    pages = _corpus_pages(model, fault_code=code)
+    if len(pages) != 2 or any(len(p.get("facts", [])) != 1 for p in pages):
+        return []
+    return [(p["facts"][0]["text"], dict(p, fault_code="N01" if code == "N06" else "F02")) for p in pages]
+
+
+def answer(report, pages, question, history=None, calls=None, include_fulltext=True):
     question = normalized_question(_string(question, 2000))
     if not question:
         raise ValueError("Введите вопрос механику.")
@@ -758,8 +846,15 @@ def answer(report, pages, question, history=None, calls=None):
         elif re.fullmatch(r"(?:(?:у|на)\s+)?свеч(?:а|и|ей|ах)?(?: зажигания)?|(?:между )?электрод(?:ами|ы|ов)?(?: свеч(?:и|ей))?", component):
             question = "Какой зазор между электродами свечей?"
     model, findings, labels = _inspection(report)
-    if _mock_status(report) == "check_failed":
+    status = verdict_status(report, model)
+    if status == "check_failed":
         return {"text": REPEAT, "sources": [], "mode": "report"}
+    if status == "model_mismatch":
+        return {"text": _mismatch_summary(report, model) + " " + RECHECK_MISMATCH, "sources": [], "mode": "abstain"}
+    if needs_new_recording(report) and (
+            not _tokens(question) - QUESTION_FILLER or
+            re.search(r"что (?:дальше|делать|проверить|показал)|какие проверки|отклонение|почему это|результат проверки|что с (?:двигателем|мотором)", question, re.I)):
+        return {"text": REPEAT + " " + REPEAT_WEAK_SIGNAL, "sources": [], "mode": "report"}
     if re.search(r"своим ходом|перегнать|перегон|доехать|продолжать движение|ехать до базы", question, re.I):
         return {"text": DEFER, "sources": [], "mode": "abstain"}
     if RELEASE_REQUEST.search(question):
@@ -795,6 +890,8 @@ def answer(report, pages, question, history=None, calls=None):
             question = normalized_question("Каким моментом затягивать " + component)
     focus = _tokens(question) - _tokens(model) - QUESTION_FILLER
     intent = _intent(question)
+    if {"корен", "подши", "крышка", "затяж"} <= focus:
+        focus.difference_update(_tokens("болт болты болта болтов"))
     oil_pressure_norm = intent == "norm" and {"давле", "масла"} <= focus
     if oil_pressure_norm:
         focus.discard("когда")
@@ -826,7 +923,7 @@ def answer(report, pages, question, history=None, calls=None):
     if official:
         diagnosis = _identifiers(report)[1]
         labels = [diagnosis] if diagnosis else []
-        related = _corpus_pages(model, question=question)
+        related = _corpus_pages(model, question=question, include_fulltext=include_fulltext)
         pages = _unique_pages(pages + related)
         if report.get("anomaly_type"):
             fault_pages = _corpus_pages(model, fault_code=report["anomaly_type"])
@@ -904,13 +1001,16 @@ def answer(report, pages, question, history=None, calls=None):
             # Require all technical terms to occur on the same page. This prevents a
             # shared term like "valve" from answering an unrelated torque question.
             ranked = [page for page in ranked if focus <= _page_terms(page)]
-    if not ranked:
+    pair = _paired_specifications(model, focus, intent, question) if official and not catalog_numbers else []
+    if not ranked and not pair:
         return {"text": no_answer, "sources": [], "mode": "abstain"}
     if catalog_numbers and official:
         ranked = _qualified_pages(ranked, catalog_numbers)
     options, extracted = [], []
     for p in ranked[:6]:
         facts = _facts(p, intent, focus or topic) if intent else []
+        if intent == "norm" and {"корен", "подши", "гориз"} <= focus:
+            facts = [f for f in facts if "гориз" in _tokens(f)]
         if official and oil_pressure_norm:
             # A lubrication paragraph can also describe valve clearance. A
             # pressure specification must give a pressure and its unit.
@@ -930,7 +1030,7 @@ def answer(report, pages, question, history=None, calls=None):
                 extracted.append((passage[:1500], p))
     if not options:
         options = extracted
-    if not options:
+    if not options and not pair:
         return {"text": no_answer, "sources": [], "mode": "abstain"}
     # A standalone excerpt may say only "inlet" and "exhaust" while its
     # section title identifies the valve clearance. Resolve such omissions
@@ -973,11 +1073,17 @@ def answer(report, pages, question, history=None, calls=None):
                               and re.search(r"об/мин|оборот", phrase, re.I))
                           or (intent == "norm" and "проги" in focus and p.get("fault_code") == "F04"
                               and focus <= _tokens(phrase)))]
-        if not confirmed:
+        if not confirmed and not pair:
             return {"text": no_answer, "sources": [], "mode": "abstain"}
         options, selection = confirmed, None
+    result = selection if selection is not None else options[:2]
+    if pair:
+        # Keep the operating manual's separate vertical/horizontal fastener
+        # specification distinct from the repair manual's assembly procedure.
+        result = [(phrase, p) for phrase, p in result if p.get("fault_code") == "N01"
+                  and p.get("doc_id") == "ymz236-re" and "сборк" not in focus] + pair
     sources, sentences = [], []
-    for phrase, page in (selection if selection is not None else options[:2]):
+    for phrase, page in result:
         if page not in sources:
             sources.append(page)
         sentences.append(f"{phrase} [{sources.index(page) + 1}]")

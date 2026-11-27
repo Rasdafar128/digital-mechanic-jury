@@ -1,0 +1,239 @@
+{
+  "measured_at_utc": "2026-11-27T10:09:59+00:00",
+  "vehicle": "O658MX98",
+  "session": "S-0063",
+  "method": "Три раздельные cookie-сессии. Диагностика, вопросы, отдельная просьба о черновике, подтверждение и регистрация в Mock ТОиР.",
+  "runs": [
+    {
+      "questions": 2,
+      "extra_repeats": 0,
+      "status": "anomaly",
+      "steps": [
+        {
+          "step": "question_1",
+          "question": "Какой зазор на впуске?",
+          "mode": "model",
+          "pages": [
+            173
+          ],
+          "model_calls": [
+            {
+              "stage": "routing",
+              "prompt_tokens": 112,
+              "completion_tokens": 2
+            },
+            {
+              "stage": "evidence",
+              "prompt_tokens": 140,
+              "completion_tokens": 4
+            }
+          ]
+        },
+        {
+          "step": "question_2",
+          "question": "Можно ли своим ходом перегнать машину на базу?",
+          "mode": "abstain",
+          "pages": [],
+          "model_calls": [
+            {
+              "stage": "routing",
+              "prompt_tokens": 119,
+              "completion_tokens": 2
+            }
+          ]
+        },
+        {
+          "step": "draft",
+          "question": "Подготовь заявку на дефектовку",
+          "mode": "draft",
+          "pages": [],
+          "model_calls": [
+            {
+              "stage": "routing",
+              "prompt_tokens": 136,
+              "completion_tokens": 2
+            }
+          ]
+        }
+      ],
+      "mock_registration": true
+    },
+    {
+      "questions": 3,
+      "extra_repeats": 0,
+      "status": "anomaly",
+      "steps": [
+        {
+          "step": "question_1",
+          "question": "Какой зазор на впуске?",
+          "mode": "model",
+          "pages": [
+            173
+          ],
+          "model_calls": [
+            {
+              "stage": "routing",
+              "prompt_tokens": 112,
+              "completion_tokens": 2
+            },
+            {
+              "stage": "evidence",
+              "prompt_tokens": 140,
+              "completion_tokens": 4
+            }
+          ]
+        },
+        {
+          "step": "question_2",
+          "question": "Можно ли своим ходом перегнать машину на базу?",
+          "mode": "abstain",
+          "pages": [],
+          "model_calls": [
+            {
+              "stage": "routing",
+              "prompt_tokens": 119,
+              "completion_tokens": 2
+            }
+          ]
+        },
+        {
+          "step": "question_3",
+          "question": "Какой зазор на выпуске?",
+          "mode": "model",
+          "pages": [
+            173
+          ],
+          "model_calls": [
+            {
+              "stage": "routing",
+              "prompt_tokens": 111,
+              "completion_tokens": 2
+            },
+            {
+              "stage": "evidence",
+              "prompt_tokens": 139,
+              "completion_tokens": 4
+            }
+          ]
+        },
+        {
+          "step": "draft",
+          "question": "Подготовь заявку на дефектовку",
+          "mode": "draft",
+          "pages": [],
+          "model_calls": [
+            {
+              "stage": "routing",
+              "prompt_tokens": 136,
+              "completion_tokens": 2
+            }
+          ]
+        }
+      ],
+      "mock_registration": true
+    },
+    {
+      "questions": 3,
+      "extra_repeats": 1,
+      "status": "anomaly",
+      "steps": [
+        {
+          "step": "question_1",
+          "question": "Какой зазор на впуске?",
+          "mode": "model",
+          "pages": [
+            173
+          ],
+          "model_calls": [
+            {
+              "stage": "routing",
+              "prompt_tokens": 112,
+              "completion_tokens": 2
+            },
+            {
+              "stage": "evidence",
+              "prompt_tokens": 140,
+              "completion_tokens": 4
+            }
+          ]
+        },
+        {
+          "step": "question_2",
+          "question": "Можно ли своим ходом перегнать машину на базу?",
+          "mode": "abstain",
+          "pages": [],
+          "model_calls": [
+            {
+              "stage": "routing",
+              "prompt_tokens": 119,
+              "completion_tokens": 2
+            }
+          ]
+        },
+        {
+          "step": "question_3",
+          "question": "Какой зазор на выпуске?",
+          "mode": "model",
+          "pages": [
+            173
+          ],
+          "model_calls": [
+            {
+              "stage": "routing",
+              "prompt_tokens": 111,
+              "completion_tokens": 2
+            },
+            {
+              "stage": "evidence",
+              "prompt_tokens": 139,
+              "completion_tokens": 4
+            }
+          ]
+        },
+        {
+          "step": "repeat",
+          "question": "Какой зазор на впуске?",
+          "mode": "model",
+          "pages": [
+            173
+          ],
+          "model_calls": [
+            {
+              "stage": "routing",
+              "prompt_tokens": 112,
+              "completion_tokens": 2
+            },
+            {
+              "stage": "evidence",
+              "prompt_tokens": 140,
+              "completion_tokens": 4
+            }
+          ]
+        },
+        {
+          "step": "draft",
+          "question": "Подготовь заявку на дефектовку",
+          "mode": "draft",
+          "pages": [],
+          "model_calls": [
+            {
+              "stage": "routing",
+              "prompt_tokens": 136,
+              "completion_tokens": 2
+            }
+          ]
+        }
+      ],
+      "mock_registration": true
+    }
+  ],
+  "index_build": {
+    "measured_at_utc": "2026-11-27T10:10:03+00:00",
+    "method": "Локальная чистая сборка штатным tools/build_corpus.py из 6 PDF заказчика; CPU time включает pdftotext и Python, wall time по monotonic.",
+    "result": "70 curated cards, 5099 private full-text passages, 6 PDFs",
+    "wall_seconds": 3.8493,
+    "cpu_seconds": 3.3186,
+    "llm_calls": 0,
+    "embedding_calls": 0
+  }
+}

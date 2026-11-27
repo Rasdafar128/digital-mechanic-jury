@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Фрагмент руководства · Цифровой механик</title>
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    main { max-width: 850px; }
+    article { margin-top: 22px; padding: clamp(18px, 4vw, 36px); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+    blockquote { margin: 20px 0 0; padding-left: 16px; border-left: 3px solid var(--blue); white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, monospace; }
+    #page { margin-top: 6px; }
+    #action { display: inline-block; margin-top: 22px; }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="kicker">Цифровой механик</p>
+    <h1>Фрагмент руководства</h1>
+    <p id="status" class="intro" role="status">Для просмотра откройте ссылку из источников вашего разбора.</p>
+    <article id="source" hidden>
+      <h2 id="manual"></h2>
+      <p id="page" class="small"></p>
+      <blockquote id="quote"></blockquote>
+    </article>
+    <a id="action" href="/">Открыть демонстрацию</a>
+  </main>
+  <script>
+    const source = document.getElementById('source');
+    const status = document.getElementById('status');
+    const action = document.getElementById('action');
+    let revision = 0;
+
+    async function showSource() {
+      const current = ++revision;
+      source.hidden = true;
+      status.hidden = false;
+      action.textContent = 'Открыть демонстрацию';
+      const doc = location.pathname.match(/^\/manuals\/([a-z0-9-]+)\.pdf$/)?.[1];
+      const page = new URLSearchParams(location.hash.slice(1)).get('page');
+      let key = new URLSearchParams(location.search).get('case');
+      if (key === null) {
+        try { key = JSON.parse(sessionStorage.getItem('mechanic.case'))?.id; } catch {}
+      }
+      if (!doc || !/^[1-9]\d{0,4}$/.test(page) || !/^[0-9a-f]{16}$/.test(key)) {
+        status.textContent = 'Откройте ссылку на страницу в источниках вашего разбора.';
+        return;
+      }
+      status.textContent = 'Открываем цитату…';
+      action.textContent = 'Вернуться к рабочему месту';
+      try {
+        const response = await fetch('/api/cases/' + key + '/citation/' + doc + '/' + page,
+                                     {credentials: 'same-origin', cache: 'no-store'});
+        const data = await response.json();
+        if (current !== revision) return;
+        if (!response.ok) {
+          status.textContent = data.error || 'Не удалось открыть цитату по этой ссылке.';
+          return;
+        }
+        document.getElementById('manual').textContent = data.manual;
+        document.getElementById('page').textContent = 'Страница PDF ' + data.pdf_page + ' · ' + data.title;
+        document.getElementById('quote').textContent = data.quote;
+        source.hidden = false;
+        status.hidden = true;
+      } catch {
+        if (current === revision) status.textContent = 'Не удалось получить цитату. Проверьте соединение и обновите страницу.';
+      }
+    }
+    window.addEventListener('hashchange', showSource);
+    showSource();
+  </script>
+</body>
+</html>
