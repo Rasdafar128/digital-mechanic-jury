@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const {readFile} = require('node:fs/promises');
 const path = require('node:path');
-const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const {chromium, request} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const base = process.env.DEMO_APP_URL;
 if (!base) throw Error('Укажите DEMO_APP_URL для тестового стенда.');
 
@@ -403,20 +403,31 @@ async function verify(browser, viewport) {
     assert.deepEqual(diagnosis.request().postDataJSON(),{vehicle_id:'O658MX98',session_id:'S-0063'});
     assert.equal((await diagnosis.json()).report.anomaly_type,'F01');
     assert.equal(await page.locator('nav a[href*="economics"],a[href*="/demo/"]').count(),0);
-    for(const file of ['submission/solution.pdf','economics/request-cost.xlsx']){
-      const download=await context.request.get(base+'/'+file);
-      assert.equal(download.status(),200);
-      assert.ok((await download.body()).equals(await readFile(path.join(__dirname,'..',file))),file);
-    }
     assert.deepEqual(errors,[]);
     console.log('PASS',viewport.width+'×'+viewport.height,'— C1–C4, PDF, квитанция, история заявок и выбор прежней проверки');
   } finally {
     await context.close();
   }
 }
+async function verifyPublicDownloads() {
+  const client = await request.newContext({baseURL:base});
+  try {
+    for (const file of ['submission/solution.pdf', 'economics/request-cost.xlsx']) {
+      const response = await client.get('/'+file);
+      assert.equal(response.status(), 200, file);
+      const expected = await readFile(path.join(__dirname, '..', file));
+      assert.ok((await response.body()).equals(expected), file);
+    }
+  } finally {
+    await client.dispose();
+  }
+  console.log('PASS — описание и форма стоимости скачаны без авторизации и совпали с выпуском');
+}
+
 (async()=>{
   const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
   try {
     for (const viewport of [{width:1440,height:900},{width:375,height:812}]) await verify(browser,viewport);
   } finally { await browser.close(); }
+  await verifyPublicDownloads();
 })().catch(error=>{console.error(error);process.exitCode=1;});
