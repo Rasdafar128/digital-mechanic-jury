@@ -11,10 +11,10 @@
 | Презентация команды | [Посмотреть шесть слайдов в GitHub](submission/presentation.pdf) · [Скачать редактируемую версию PowerPoint](submission/presentation.pptx) |
 | Живой показ | [Отклонение S-0063](http://217.60.39.70:18080/?vehicle=O658MX98&check=S-0063) · [Сбой записи S-0003](http://217.60.39.70:18080/?vehicle=P456AT178&check=S-0003) · [Норма S-0001](http://217.60.39.70:18080/?vehicle=P456AT178&check=S-0001) |
 | Обязательное поле «Демо-видео» | [Непрерывная запись работы продукта · 2:07](http://217.60.39.70:18080/demo/demo.mp4) |
-| Дополнительные материалы | [Короткий питч с субтитрами · 0:48](http://217.60.39.70:18080/demo/pitch.mp4) · [Тексты для формы и порядок сдачи](submission/plan.md#поля-формы) |
+| Дополнительные материалы | [Короткий питч с субтитрами · 0:48](http://217.60.39.70:18080/demo/pitch.mp4) · [Тексты всех полей ЛК](submission/form.txt) · [Порядок сдачи](submission/plan.md#поля-формы) |
 | Файлы без авторизации | [Описание решения на одной странице](http://217.60.39.70:18080/submission/solution.pdf) · [Заполненная форма стоимости запроса](http://217.60.39.70:18080/economics/request-cost.xlsx) · [Расчёт одной площадки и сети в Excel](http://217.60.39.70:18080/economics/unit-economics.xlsx) |
 
-**Михаил Вершинин** представляет проект на защите. Он четыре года работает с ИИ. [Вступление к живому показу](submission/plan.md#вступление-михаила)
+Проект представляет **Михаил Вершинин**, золотой медалист IOAI 2025 и 2026. На AI Journey 2026 он участвовал во встрече молодых специалистов с Владимиром Путиным и Касым-Жомартом Токаевым и рассказал об опыте автоматизации. [IOAI 2025](https://ioai-official.org/china-2025/results-2025/) · [IOAI 2026](https://ioai-official.org/republic-of-kazakhstan/results-2026/) · [Минпросвещения о встрече](https://edu.gov.ru/press/12443/shkolniki-pobedivshie-v-olimpiadah-po-iskusstvennomu-intellektu-vstretilis-s-prezidentami-rossii-i-kazahstana/)
 
 ### Что даёт сети из 50 депо
 
